@@ -1,40 +1,5 @@
-# Diesel Fuel Quality Prediction System - Requirements
-# Core ML and Data Science packages
+# Diesel Fuel Quality Prediction System - Minimal Requirements
+# Only packages not already available in the Domino environment
 
-# Data Processing
-pandas>=2.0.0
-numpy>=1.21.0
-scipy>=1.7.0
-
-# Machine Learning
-scikit-learn>=1.2.0
-xgboost>=1.6.0
-mlflow>=2.0.0
-
-# Visualization and EDA
-matplotlib>=3.5.0
-seaborn>=0.12.0
-plotly>=5.0.0
-
-# Web Framework and API
-streamlit>=1.28.0
-fastapi>=0.100.0
-uvicorn>=0.20.0
-pydantic>=2.0.0
-
-# Utilities
+# Core packages that might need specific versions for compatibility
 pathlib2>=2.3.6
-pyyaml>=6.0
-requests>=2.28.0
-python-dateutil>=2.8.0
-
-# Optional but recommended
-# h2o>=3.40.0  # Uncomment for H2O AutoML support
-# lightgbm>=3.3.0  # Additional gradient boosting
-# shap>=0.40.0  # Model explainability
-
-# Development and Testing (optional)
-# pytest>=7.0.0
-# black>=22.0.0
-# flake8>=5.0.0
-# jupyter>=1.0.0
