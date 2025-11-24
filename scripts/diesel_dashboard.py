@@ -229,7 +229,7 @@ class DieselDashboard:
     """
     
     def __init__(self):
-        self.paths = get_data_paths('diesel_fuel_quality')
+        self.paths = get_data_paths('Diesel-IQ')
         self.load_data()
         self.load_models()
         self.setup_astm_standards()

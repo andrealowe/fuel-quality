@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 class FlowConfig:
     """Configuration class for Flow tasks"""
     EXPERIMENT_NAME = "diesel_fuel_quality_automl_comparison"
-    PROJECT_NAME = "diesel-fuel-quality"
+    PROJECT_NAME = "Diesel-IQ"
     
     # Target parameters for fuel quality prediction
     TARGET_COLUMNS = [
@@ -130,7 +130,7 @@ class DataManager:
     """Handles data loading, validation, and preparation for Flow tasks"""
     
     def __init__(self):
-        self.paths = get_data_paths('diesel-fuel-quality')
+        self.paths = get_data_paths('Diesel-IQ')
         self.data_path = self.paths['base_data_path'] / 'processed' / 'diesel_quality_dataset.csv'
     
     def load_and_validate_data(self) -> pd.DataFrame:
@@ -290,7 +290,7 @@ class FlowIOManager:
     
     def __init__(self, task_name: str):
         self.task_name = task_name
-        self.paths = get_data_paths('diesel-fuel-quality')
+        self.paths = get_data_paths('Diesel-IQ')
         self.artifacts_dir = self.paths['artifacts_path'] / 'flows' / task_name
         self.artifacts_dir.mkdir(parents=True, exist_ok=True)
         
