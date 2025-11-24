@@ -414,39 +414,20 @@ class TraditionalMLTrainingTask:
                     mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("total_training_time", total_training_time)
                     
-                    # Save model artifacts
+                    # Save only essential model artifacts (summary only)
                     results_summary = {
                         'configuration': config,
                         'metrics': aggregate_metrics,
-                        'target_results': {
-                            name: {
-                                'validation_metrics': result['validation_metrics'],
-                                'test_metrics': result['test_metrics'],
-                                'training_time': result['training_time'],
-                                'best_params': result['best_params']
-                            }
-                            for name, result in target_results.items()
-                        },
                         'training_time': total_training_time,
-                        'feature_count': len(feature_names)
+                        'feature_count': len(feature_names),
+                        'target_count': len(target_results)
                     }
                     
                     summary_path = self.flow_io.save_artifact(f"{config_name}_results", results_summary)
                     mlflow.log_artifact(str(summary_path))
                     
-                    # Save individual models
-                    try:
-                        import joblib
-                        models_dir = self.flow_io.artifacts_dir / f"{config_name}_models"
-                        models_dir.mkdir(exist_ok=True)
-                        
-                        for target_name, model in target_models.items():
-                            model_path = models_dir / f"{target_name}_traditional_model.pkl"
-                            joblib.dump(model, model_path)
-                            mlflow.log_artifact(str(model_path))
-                            
-                    except Exception as e:
-                        logger.warning(f"Could not save traditional models: {e}")
+                    # Skip saving individual models in Flow mode to reduce artifact bloat
+                    # MLflow logging is sufficient for model comparison purposes
                     
                     # Mark training status
                     mlflow.set_tag("training_status", "success")

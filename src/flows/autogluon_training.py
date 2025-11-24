@@ -362,16 +362,26 @@ class AutoGluonTrainingTask:
                     mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("total_training_time", total_training_time)
                     
-                    # Save model artifacts
+                    # Save model results with key information
                     results_summary = {
                         'configuration': config,
                         'metrics': aggregate_metrics,
-                        'target_results': target_results,
-                        'training_time': total_training_time
+                        'training_time': total_training_time,
+                        'target_count': len(target_results),
+                        'best_models': {name: result['predictor_path'] for name, result in target_results.items()}
                     }
                     
                     summary_path = self.flow_io.save_artifact(f"{config_name}_results", results_summary)
                     mlflow.log_artifact(str(summary_path))
+                    
+                    # Save only the champion model per configuration to avoid bloat
+                    best_target = max(target_results.items(), key=lambda x: x[1]['validation_metrics']['r2'])
+                    champion_path = self.flow_io.save_artifact(f"{config_name}_champion_model", {
+                        'target': best_target[0],
+                        'metrics': best_target[1]['validation_metrics'],
+                        'model_path': best_target[1]['predictor_path']
+                    })
+                    mlflow.log_artifact(str(champion_path))
                     
                     # Mark training status
                     mlflow.set_tag("training_status", "success")

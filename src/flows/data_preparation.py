@@ -215,12 +215,10 @@ class DataPreparationTask:
                 val_path = self.flow_io.save_artifact("validation_dataset", val_df)
                 test_path = self.flow_io.save_artifact("test_dataset", test_df)
                 
-                # Log artifact paths
+                # Log only essential artifact paths (skip large datasets in Flow mode)
                 mlflow.log_artifact(str(quality_path))
                 mlflow.log_artifact(str(metadata_path))
-                mlflow.log_artifact(str(train_path))
-                mlflow.log_artifact(str(val_path))
-                mlflow.log_artifact(str(test_path))
+                # Skip logging large datasets to MLflow in Flow mode - they're passed via Flow I/O
                 
                 logger.info("Successfully logged data preparation to MLflow")
                 

@@ -297,6 +297,9 @@ class FlowIOManager:
         # Flow-specific I/O paths
         self.workflow_inputs_dir = Path("/workflow/inputs")
         self.workflow_outputs_dir = Path("/workflow/outputs")
+        
+        # Selective artifact saving - avoid only clear redundancies
+        self.essential_only = False
     
     def is_flow_execution(self) -> bool:
         """Check if running in Flow execution environment"""
@@ -342,9 +345,15 @@ class FlowIOManager:
             return False
     
     def save_artifact(self, artifact_name: str, data: Union[pd.DataFrame, Dict, Any], 
-                     file_format: str = 'auto') -> Path:
+                     file_format: str = 'auto', essential: bool = True) -> Path:
         """Save artifact to local storage and return path"""
         try:
+            # Skip only clearly redundant artifacts (like duplicate datasets)
+            redundant_patterns = ['_duplicate', '_temp', '_intermediate']
+            if any(pattern in artifact_name for pattern in redundant_patterns):
+                logger.debug(f"Skipping redundant artifact: {artifact_name}")
+                return self.artifacts_dir / f"{artifact_name}_skipped"
+            
             if file_format == 'auto':
                 if isinstance(data, pd.DataFrame):
                     file_format = 'parquet'
@@ -369,7 +378,7 @@ class FlowIOManager:
                     with open(artifact_path, 'w') as f:
                         json.dump(data, f, indent=2)
             
-            logger.info(f"Saved artifact: {artifact_path}")
+            logger.info(f"Saved essential artifact: {artifact_path}")
             return artifact_path
             
         except Exception as e:

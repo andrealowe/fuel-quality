@@ -381,40 +381,28 @@ class FLAMLTrainingTask:
                     for estimator, count in estimator_counts.items():
                         mlflow.log_param(f"estimator_{estimator}_count", count)
                     
-                    # Save model artifacts
+                    # Save model results and champion model
                     results_summary = {
                         'configuration': config,
                         'metrics': aggregate_metrics,
-                        'target_results': {
-                            name: {
-                                'validation_metrics': result['validation_metrics'],
-                                'test_metrics': result['test_metrics'],
-                                'training_time': result['training_time'],
-                                'best_estimator': result['best_model_info']['best_estimator'],
-                                'best_config': result['best_model_info']['best_config']
-                            }
-                            for name, result in target_results.items()
-                        },
                         'estimator_distribution': estimator_counts,
-                        'training_time': total_training_time
+                        'training_time': total_training_time,
+                        'target_count': len(target_results)
                     }
                     
                     summary_path = self.flow_io.save_artifact(f"{config_name}_results", results_summary)
                     mlflow.log_artifact(str(summary_path))
                     
-                    # Save individual models
-                    try:
-                        import joblib
-                        models_dir = self.flow_io.artifacts_dir / f"{config_name}_models"
-                        models_dir.mkdir(exist_ok=True)
-                        
-                        for target_name, model in target_models.items():
-                            model_path = models_dir / f"{target_name}_flaml_model.pkl"
-                            joblib.dump(model, model_path)
-                            mlflow.log_artifact(str(model_path))
-                            
-                    except Exception as e:
-                        logger.warning(f"Could not save FLAML models: {e}")
+                    # Save only the champion model (best performing target) to minimize storage
+                    if target_models:
+                        try:
+                            import joblib
+                            best_target = max(target_results.items(), key=lambda x: x[1]['validation_metrics']['r2'])
+                            champion_model_path = self.flow_io.artifacts_dir / f"{config_name}_champion.pkl"
+                            joblib.dump(target_models[best_target[0]], champion_model_path)
+                            mlflow.log_artifact(str(champion_model_path))
+                        except Exception as e:
+                            logger.warning(f"Could not save champion FLAML model: {e}")
                     
                     # Mark training status
                     mlflow.set_tag("training_status", "success")

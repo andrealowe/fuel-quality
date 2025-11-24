@@ -410,48 +410,21 @@ class H2OTrainingTask:
                     for algorithm, count in algorithm_counts.items():
                         mlflow.log_param(f"algorithm_{algorithm}_count", count)
                     
-                    # Save results artifacts
+                    # Save only essential results artifacts (summary only)
                     results_summary = {
                         'configuration': config,
                         'metrics': aggregate_metrics,
-                        'target_results': {
-                            name: {
-                                'validation_metrics': result['validation_metrics'],
-                                'test_metrics': result['test_metrics'],
-                                'training_time': result['training_time'],
-                                'best_algorithm': result['best_algorithm'],
-                                'models_trained': result['leaderboard_size']
-                            }
-                            for name, result in target_results.items()
-                        },
                         'algorithm_distribution': algorithm_counts,
                         'training_time': total_training_time,
-                        'efficiency_metrics': {
-                            'models_per_minute': total_models_trained / (total_training_time / 60),
-                            'time_per_target': total_training_time / len(target_results)
-                        }
+                        'total_models_trained': total_models_trained,
+                        'target_count': len(target_results)
                     }
                     
                     summary_path = self.flow_io.save_artifact(f"{config_name}_results", results_summary)
                     mlflow.log_artifact(str(summary_path))
                     
-                    # Save H2O model artifacts
-                    try:
-                        models_dir = self.flow_io.artifacts_dir / f"{config_name}_models"
-                        models_dir.mkdir(exist_ok=True)
-                        
-                        for target_name, aml in target_models.items():
-                            model_path = models_dir / f"{target_name}_h2o_model"
-                            self.h2o.save_model(aml.leader, path=str(model_path), force=True)
-                            mlflow.log_artifact(str(model_path))
-                            
-                            # Save leaderboard
-                            lb_path = models_dir / f"{target_name}_leaderboard.csv"
-                            aml.leaderboard.as_data_frame().to_csv(lb_path, index=False)
-                            mlflow.log_artifact(str(lb_path))
-                            
-                    except Exception as e:
-                        logger.warning(f"Could not save H2O models: {e}")
+                    # Skip saving H2O models and leaderboards in Flow mode to reduce artifact bloat
+                    # H2O models are large and MLflow logging is sufficient for comparison
                     
                     # Mark training status
                     mlflow.set_tag("training_status", "success")
