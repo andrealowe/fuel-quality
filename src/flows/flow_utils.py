@@ -32,6 +32,21 @@ from scripts.data_config import get_data_paths
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+class NumpyJSONEncoder(json.JSONEncoder):
+    """Custom JSON encoder that handles numpy types"""
+    def default(self, obj):
+        if isinstance(obj, np.integer):
+            return int(obj)
+        elif isinstance(obj, np.floating):
+            return float(obj)
+        elif isinstance(obj, np.ndarray):
+            return obj.tolist()
+        elif isinstance(obj, pd.Timestamp):
+            return obj.isoformat()
+        elif hasattr(obj, '__dict__'):
+            return obj.__dict__
+        return super().default(obj)
+
 @dataclass
 class FlowConfig:
     """Configuration class for Flow tasks"""
@@ -363,7 +378,7 @@ class FlowIOManager:
                     file_format = 'json'
                     artifact_path = self.artifacts_dir / f"{artifact_name}.json"
                     with open(artifact_path, 'w') as f:
-                        json.dump(data, f, indent=2)
+                        json.dump(data, f, indent=2, cls=NumpyJSONEncoder)
                 else:
                     file_format = 'txt'
                     artifact_path = self.artifacts_dir / f"{artifact_name}.txt"
@@ -376,7 +391,7 @@ class FlowIOManager:
                     data.to_csv(artifact_path, index=False)
                 elif file_format == 'json':
                     with open(artifact_path, 'w') as f:
-                        json.dump(data, f, indent=2)
+                        json.dump(data, f, indent=2, cls=NumpyJSONEncoder)
             
             logger.info(f"Saved essential artifact: {artifact_path}")
             return artifact_path
