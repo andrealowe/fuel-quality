@@ -40,12 +40,13 @@ def _load_models():
             with open(feature_path, 'r') as f:
                 feature_columns = json.load(f)
         else:
-            # Fallback to default feature columns
+            # Fallback to actual feature columns from dataset
             feature_columns = [
                 'crude_api_gravity', 'crude_sulfur_ppm', 'crude_nitrogen_ppm', 'crude_tan',
                 'distillation_temp_top', 'distillation_temp_middle', 'distillation_temp_bottom',
-                'hydrotreating_temp', 'hydrotreating_pressure', 'hydrogen_flow_rate',
-                'catalyst_age_days', 'lhsv', 'feedstock_api', 'feedstock_aromatics', 'feedstock_sulfur'
+                'distillation_pressure', 'feed_rate_bpd', 'reflux_ratio',
+                'hydrotreat_temp', 'hydrotreat_pressure', 'hydrogen_ratio',
+                'lhsv', 'catalyst_age_days'
             ]
         
         # Load models and scalers
@@ -77,9 +78,9 @@ _load_models()
 
 def predict_fuel_quality(crude_api_gravity: float, crude_sulfur_ppm: float, crude_nitrogen_ppm: float, 
                         crude_tan: float, distillation_temp_top: float, distillation_temp_middle: float,
-                        distillation_temp_bottom: float, hydrotreating_temp: float, hydrotreating_pressure: float,
-                        hydrogen_flow_rate: float, catalyst_age_days: float, lhsv: float,
-                        feedstock_api: float, feedstock_aromatics: float, feedstock_sulfur: float) -> Dict[str, Any]:
+                        distillation_temp_bottom: float, distillation_pressure: float, feed_rate_bpd: float,
+                        reflux_ratio: float, hydrotreat_temp: float, hydrotreat_pressure: float,
+                        hydrogen_ratio: float, lhsv: float, catalyst_age_days: float) -> Dict[str, Any]:
     """
     Predict diesel fuel quality parameters from refinery process inputs.
     
@@ -93,14 +94,14 @@ def predict_fuel_quality(crude_api_gravity: float, crude_sulfur_ppm: float, crud
         distillation_temp_top (float): Distillation top temperature (°C), range 80-120
         distillation_temp_middle (float): Distillation middle temperature (°C), range 220-280
         distillation_temp_bottom (float): Distillation bottom temperature (°C), range 350-420
-        hydrotreating_temp (float): Hydrotreating temperature (°C), range 300-380
-        hydrotreating_pressure (float): Hydrotreating pressure (bar), range 35-55
-        hydrogen_flow_rate (float): Hydrogen flow rate (SCFH), range 80-150
-        catalyst_age_days (float): Catalyst age (days), range 1-365
-        lhsv (float): Liquid Hourly Space Velocity (hr⁻¹), range 1.0-3.0
-        feedstock_api (float): Feedstock API gravity, range 20-35
-        feedstock_aromatics (float): Feedstock aromatic content (%), range 10-30
-        feedstock_sulfur (float): Feedstock sulfur content (ppm), range 100-1000
+        distillation_pressure (float): Distillation pressure (bar), range 0.9-1.1
+        feed_rate_bpd (float): Feed rate (barrels/day), range 10000-100000
+        reflux_ratio (float): Reflux ratio, range 1.5-4.0
+        hydrotreat_temp (float): Hydrotreating temperature (°C), range 300-380
+        hydrotreat_pressure (float): Hydrotreating pressure (bar), range 40-140
+        hydrogen_ratio (float): Hydrogen to oil ratio (SCF/BBL), range 200-500
+        lhsv (float): Liquid Hourly Space Velocity (hr⁻¹), range 0.8-3.0
+        catalyst_age_days (float): Catalyst age (days), range 0-1095
         
     Returns:
         dict: Predicted fuel quality parameters including:
@@ -120,8 +121,9 @@ def predict_fuel_quality(crude_api_gravity: float, crude_sulfur_ppm: float, crud
         input_values = [
             crude_api_gravity, crude_sulfur_ppm, crude_nitrogen_ppm, crude_tan,
             distillation_temp_top, distillation_temp_middle, distillation_temp_bottom,
-            hydrotreating_temp, hydrotreating_pressure, hydrogen_flow_rate,
-            catalyst_age_days, lhsv, feedstock_api, feedstock_aromatics, feedstock_sulfur
+            distillation_pressure, feed_rate_bpd, reflux_ratio,
+            hydrotreat_temp, hydrotreat_pressure, hydrogen_ratio,
+            lhsv, catalyst_age_days
         ]
         
         # Make predictions for each quality parameter
@@ -244,14 +246,14 @@ def predict_fuel_quality_json(data: Dict[str, float]) -> Dict[str, Any]:
         distillation_temp_top=data['distillation_temp_top'],
         distillation_temp_middle=data['distillation_temp_middle'],
         distillation_temp_bottom=data['distillation_temp_bottom'],
-        hydrotreating_temp=data['hydrotreating_temp'],
-        hydrotreating_pressure=data['hydrotreating_pressure'],
-        hydrogen_flow_rate=data['hydrogen_flow_rate'],
-        catalyst_age_days=data['catalyst_age_days'],
+        distillation_pressure=data['distillation_pressure'],
+        feed_rate_bpd=data['feed_rate_bpd'],
+        reflux_ratio=data['reflux_ratio'],
+        hydrotreat_temp=data['hydrotreat_temp'],
+        hydrotreat_pressure=data['hydrotreat_pressure'],
+        hydrogen_ratio=data['hydrogen_ratio'],
         lhsv=data['lhsv'],
-        feedstock_api=data['feedstock_api'],
-        feedstock_aromatics=data['feedstock_aromatics'],
-        feedstock_sulfur=data['feedstock_sulfur']
+        catalyst_age_days=data['catalyst_age_days']
     )
 
 # Test function for local testing
@@ -265,14 +267,14 @@ if __name__ == "__main__":
         distillation_temp_top=95,
         distillation_temp_middle=250,
         distillation_temp_bottom=380,
-        hydrotreating_temp=340,
-        hydrotreating_pressure=45,
-        hydrogen_flow_rate=120,
-        catalyst_age_days=150,
+        distillation_pressure=1.0,
+        feed_rate_bpd=50000,
+        reflux_ratio=2.5,
+        hydrotreat_temp=340,
+        hydrotreat_pressure=45,
+        hydrogen_ratio=300,
         lhsv=2.0,
-        feedstock_api=28,
-        feedstock_aromatics=20,
-        feedstock_sulfur=300
+        catalyst_age_days=150
     )
     
     print("Test Prediction Result:")

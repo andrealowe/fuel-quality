@@ -271,7 +271,9 @@ class H2OTrainingTask:
                 total_training_time = 0
                 
                 # Train separate AutoML for each target (H2O best practice for multi-output)
-                for target_name in feature_metadata['target_columns']:
+                # Limit to first 10 targets to keep MLflow experiment manageable
+                target_columns = feature_metadata['target_columns'][:10]
+                for target_name in target_columns:
                     logger.info(f"  Training {config_name} for target: {target_name}")
                     
                     try:

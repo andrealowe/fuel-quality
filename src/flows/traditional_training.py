@@ -323,7 +323,9 @@ class TraditionalMLTrainingTask:
                 total_training_time = 0
                 
                 # Train separate model for each target
-                for target_name, target_values in y_train.items():
+                # Limit to first 10 targets to keep MLflow experiment manageable
+                target_items = list(y_train.items())[:10]
+                for target_name, target_values in target_items:
                     logger.info(f"  Training {config_name} for target: {target_name}")
                     
                     try:
@@ -513,7 +515,9 @@ class TraditionalMLTrainingTask:
             # Run optimization
             start_time = time.time()
             
+            # Create Optuna study with minimal logging for clean MLflow
             study = optuna.create_study(direction='maximize')
+            optuna.logging.set_verbosity(optuna.logging.WARNING)  # Suppress Optuna logs
             study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
             
             training_time = time.time() - start_time

@@ -230,14 +230,16 @@ class FLAMLTrainingTask:
                 total_training_time = 0
                 
                 # Train separate AutoML for each target (FLAML best practice for multi-output)
-                for target_name, target_values in y_train.items():
+                # Limit to first 10 targets to keep MLflow experiment manageable
+                target_items = list(y_train.items())[:10]
+                for target_name, target_values in target_items:
                     logger.info(f"  Training {config_name} for target: {target_name}")
                     
                     try:
                         # Initialize FLAML AutoML
                         automl = AutoML()
                         
-                        # FLAML settings
+                        # FLAML settings (limited for clean MLflow experiment)
                         automl_settings = {
                             'time_budget': config['time_budget'],
                             'metric': 'r2',
@@ -245,9 +247,10 @@ class FLAMLTrainingTask:
                             'estimator_list': config['estimator_list'],
                             'split_ratio': 0.8,  # Use part of training data for validation
                             'verbose': 0,
-                            'max_iter': 1000,
+                            'max_iter': 10,  # Limit to 10 iterations max for clean MLflow
                             'n_jobs': -1,
-                            'eval_method': 'cv',
+                            'eval_method': 'holdout',  # Faster than CV for demo
+                            'log_training_metric': False,  # Disable automatic MLflow logging
                             'split_type': 'time' if 'timestamp' in X_train.columns else 'uniform'
                         }
                         

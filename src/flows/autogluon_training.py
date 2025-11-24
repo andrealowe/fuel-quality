@@ -230,7 +230,9 @@ class AutoGluonTrainingTask:
                 total_training_time = 0
                 
                 # Train separate predictor for each target (AutoGluon best practice for multi-output)
-                for target_name, target_values in y_train.items():
+                # Limit to first 10 targets to keep MLflow experiment manageable
+                target_items = list(y_train.items())[:10]
+                for target_name, target_values in target_items:
                     logger.info(f"  Training {config_name} for target: {target_name}")
                     
                     try:

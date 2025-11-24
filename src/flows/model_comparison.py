@@ -471,7 +471,16 @@ class ModelComparisonTask:
             
             # Model registry configuration
             model_name = "diesel_fuel_quality_champion"
-            model_description = f"Champion model from multi-AutoML comparison ({champion_info['framework']})"
+            
+            # Load model card description
+            model_card_path = Path("/mnt/code/docs/diesel_fuel_quality_model_card.md")
+            try:
+                with open(model_card_path, 'r', encoding='utf-8') as f:
+                    model_description = f.read()
+                logger.info("Loaded model card from documentation")
+            except Exception as e:
+                logger.warning(f"Could not load model card: {e}, using fallback description")
+                model_description = f"Champion model from multi-AutoML comparison ({champion_info['framework']})"
             
             # Create model registry entry
             client = mlflow.tracking.MlflowClient()

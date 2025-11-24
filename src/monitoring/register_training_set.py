@@ -47,13 +47,9 @@ TARGET_COLUMNS = [
 ]
 TIMESTAMP_COLUMNS = ["timestamp"]
 
-# Input feature columns (matching predict.py input schema)
-FEATURE_COLUMNS = [
-    "crude_api_gravity", "crude_sulfur_ppm", "crude_nitrogen_ppm", "crude_tan",
-    "distillation_temp_top", "distillation_temp_middle", "distillation_temp_bottom",
-    "hydrotreating_temp", "hydrotreating_pressure", "hydrogen_flow_rate",
-    "catalyst_age_days", "lhsv", "feedstock_api", "feedstock_aromatics", "feedstock_sulfur"
-]
+# Input feature columns (actual columns from dataset)
+# Will be determined dynamically from the dataset by excluding targets and metadata
+FEATURE_COLUMNS = []  # To be populated from actual dataset
 
 # Categorical columns for drift detection
 CATEGORICAL_COLUMNS = []  # All features are continuous for fuel quality
@@ -97,14 +93,16 @@ class DieselTrainingSetManager:
         train_df['timestamp'] = pd.date_range(
             start='2024-01-01', 
             periods=len(train_df), 
-            freq='1H'
+            freq='1h'
         )
         train_df['data_type'] = 'training'
         
-        # Ensure all feature columns are present
-        missing_features = set(FEATURE_COLUMNS) - set(train_df.columns)
-        if missing_features:
-            raise ValueError(f"Missing feature columns: {missing_features}")
+        # Determine feature columns from actual dataset (exclude targets and metadata)
+        exclude_columns = set(TARGET_COLUMNS + ['timestamp', 'quality_pass', 'is_anomaly', 'data_type', 'event_id'])
+        actual_feature_columns = [col for col in train_df.columns if col not in exclude_columns]
+        
+        print(f"Detected feature columns: {len(actual_feature_columns)} features")
+        print(f"First 5 features: {actual_feature_columns[:5]}")
         
         # Ensure all target columns are present
         missing_targets = set(TARGET_COLUMNS) - set(train_df.columns)
@@ -113,7 +111,7 @@ class DieselTrainingSetManager:
         
         # Select only required columns for monitoring
         monitoring_columns = (
-            KEY_COLUMNS + TIMESTAMP_COLUMNS + FEATURE_COLUMNS + 
+            KEY_COLUMNS + TIMESTAMP_COLUMNS + actual_feature_columns + 
             TARGET_COLUMNS + ['data_type']
         )
         
@@ -121,7 +119,7 @@ class DieselTrainingSetManager:
         
         print("Training data preparation completed:")
         print(f"  Records: {len(training_data)}")
-        print(f"  Features: {len(FEATURE_COLUMNS)} input features")
+        print(f"  Features: {len(actual_feature_columns)} input features")
         print(f"  Targets: {len(TARGET_COLUMNS)} quality parameters")
         print(f"  Time range: {training_data['timestamp'].min()} to {training_data['timestamp'].max()}")
         print()
@@ -136,15 +134,19 @@ class DieselTrainingSetManager:
         print(f"Total Records: {len(df)}")
         print()
         
+        # Get actual feature columns from the dataset
+        exclude_columns = set(TARGET_COLUMNS + ['timestamp', 'quality_pass', 'is_anomaly', 'data_type', 'event_id'])
+        actual_feature_columns = [col for col in df.columns if col not in exclude_columns]
+        
         # Feature statistics
         print("Feature Statistics:")
-        feature_stats = df[FEATURE_COLUMNS].describe()
-        print(f"  Input Features: {len(FEATURE_COLUMNS)}")
-        for col in FEATURE_COLUMNS[:5]:  # Show first 5 features
+        feature_stats = df[actual_feature_columns].describe()
+        print(f"  Input Features: {len(actual_feature_columns)}")
+        for col in actual_feature_columns[:5]:  # Show first 5 features
             mean_val = feature_stats.loc['mean', col]
             std_val = feature_stats.loc['std', col]
             print(f"    {col:30s}: mean={mean_val:.2f}, std={std_val:.2f}")
-        print(f"    ... and {len(FEATURE_COLUMNS) - 5} more features")
+        print(f"    ... and {len(actual_feature_columns) - 5} more features")
         print()
         
         # Target statistics
@@ -249,7 +251,11 @@ class DieselTrainingSetManager:
             print("Monitoring Configuration:")
             print(f"   Key columns: {KEY_COLUMNS}")
             print(f"   Timestamp columns: {TIMESTAMP_COLUMNS}")
-            print(f"   Drift detection: Enabled for all {len(FEATURE_COLUMNS)} features")
+            # Get actual feature columns for final reporting
+            exclude_columns = set(TARGET_COLUMNS + ['timestamp', 'quality_pass', 'is_anomaly', 'data_type', 'event_id'])
+            actual_feature_columns = [col for col in training_data.columns if col not in exclude_columns]
+            
+            print(f"   Drift detection: Enabled for all {len(actual_feature_columns)} features")
             print()
             
             # Save training set info for reference
@@ -257,7 +263,7 @@ class DieselTrainingSetManager:
                 "name": self.training_set_name,
                 "registration_time": datetime.now(timezone.utc).isoformat(),
                 "records": len(training_data),
-                "features": FEATURE_COLUMNS,
+                "features": actual_feature_columns,
                 "targets": TARGET_COLUMNS,
                 "key_columns": KEY_COLUMNS,
                 "timestamp_columns": TIMESTAMP_COLUMNS,
