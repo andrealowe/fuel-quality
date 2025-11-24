@@ -21,7 +21,7 @@ mlflow[extras]>=2.8.0            # MLflow with extra features
 
 # Domino Flows and Flyte integration
 flytekit>=1.10.0                 # Flyte workflow engine
-flytekitplugins-domino>=1.10.0   # Domino-specific Flyte plugins
+flytekitplugins-dominojob>=0.15.0   # Domino-specific Flyte plugins
 
 # Data processing and analysis
 pandas>=2.0.0                    # Data manipulation
