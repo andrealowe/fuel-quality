@@ -1,7 +1,30 @@
 {
   "permissions": {
     "allow": [
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "Bash(pip show:*)",
+      "Bash(python:*)",
+      "Bash(pip install:*)",
+      "WebFetch(domain:docs.dominodatalab.com)",
+      "WebFetch(domain:docs.dominodatalab.com)",
+      "WebSearch",
+      "Bash(mkdir:*)",
+      "Read(/mnt/artifacts/**)",
+      "Read(/mnt/artifacts/**)",
+      "Read(/mnt/artifacts/**)",
+      "Bash(pyflyte run:*)",
+      "Bash(pip search:*)",
+      "Bash(pip index versions:*)",
+      "Read(/mnt/data/**)",
+      "Read(/mnt/data/Diesel-IQ/**)",
+      "Bash(sudo mkdir:*)",
+      "Read(/mnt/artifacts/models/**)",
+      "Read(/mnt/artifacts/models/**)",
+      "Read(/mnt/artifacts/models/**)",
+      "Bash(netstat:*)",
+      "Bash(ss:*)",
+      "Bash(jobs)",
+      "Bash(git add:*)"
     ],
     "deny": [],
     "ask": []
