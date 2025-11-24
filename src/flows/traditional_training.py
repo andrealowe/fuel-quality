@@ -44,31 +44,13 @@ class TraditionalMLTrainingTask:
         self.flow_io = FlowIOManager("traditional_training")
         self.framework_name = "traditional"
         
-        # Traditional ML configurations to test
+        # Traditional ML configurations to test (reduced for faster demo)
         self.configurations = [
             {
-                'name': 'random_forest_tuned',
-                'algorithm': 'random_forest',
-                'n_trials': 100,
-                'description': 'Random Forest with Optuna hyperparameter tuning (100 trials)'
-            },
-            {
-                'name': 'xgboost_tuned',
-                'algorithm': 'xgboost',
-                'n_trials': 100,
-                'description': 'XGBoost with Optuna hyperparameter tuning (100 trials)'
-            },
-            {
-                'name': 'lightgbm_tuned',
+                'name': 'lightgbm_fast',
                 'algorithm': 'lightgbm',
-                'n_trials': 100,
-                'description': 'LightGBM with Optuna hyperparameter tuning (100 trials)'
-            },
-            {
-                'name': 'svr_tuned',
-                'algorithm': 'svr',
-                'n_trials': 50,
-                'description': 'Support Vector Regression with Optuna tuning (50 trials)'
+                'n_trials': 20,
+                'description': 'LightGBM with fast Optuna tuning (20 trials)'
             }
         ]
     
@@ -393,12 +375,18 @@ class TraditionalMLTrainingTask:
                         'test_mean_mae': np.mean(test_mae_scores)
                     }
                     
-                    # Log aggregate metrics
+                    # Calculate primary score for easy comparison (performance + efficiency)
+                    primary_score = (aggregate_metrics['weighted_r2'] * 0.7 + 
+                                   aggregate_metrics['test_weighted_r2'] * 0.3 - 
+                                   min(total_training_time / 300.0, 0.5))  # Time penalty
+                    
+                    # Log standardized metrics for cross-framework comparison
+                    mlflow.log_metric("primary_score", primary_score)
                     mlflow.log_metric("weighted_r2", aggregate_metrics['weighted_r2'])
+                    mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("mean_rmse", aggregate_metrics['mean_rmse'])
                     mlflow.log_metric("mean_mae", aggregate_metrics['mean_mae'])
                     mlflow.log_metric("consistency_score", aggregate_metrics['consistency_score'])
-                    mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("total_training_time", total_training_time)
                     
                     # Save only essential model artifacts (summary only)

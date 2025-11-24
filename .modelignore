@@ -1,0 +1,208 @@
+# Domino Model API .modelignore
+# This file excludes unnecessary files from the Model API deployment
+# Only keeps essential files needed for the predict_fuel_quality endpoint
+
+# ==============================================================================
+# FLOW AND TRAINING FILES (Not needed for prediction endpoint)
+# ==============================================================================
+
+# Flow orchestration files
+src/flows/
+flows/
+
+# Training scripts and notebooks
+src/models/
+notebooks/
+*.ipynb
+
+# Data preparation and EDA scripts
+src/data/
+
+# ==============================================================================
+# MONITORING AND ANALYSIS (Not needed for core prediction)
+# ==============================================================================
+
+# Monitoring setup scripts
+src/monitoring/
+
+# Dashboard and visualization files
+src/visualizations/
+scripts/diesel_dashboard.py
+scripts/dashboard.py
+
+# ==============================================================================
+# DOCUMENTATION AND CONFIGURATION (Not needed at runtime)
+# ==============================================================================
+
+# Documentation files
+docs/
+*.md
+README*
+CHANGELOG*
+LICENSE*
+.claude/
+
+# Configuration files (except requirements.txt)
+config/
+*.yaml
+*.yml
+*.toml
+*.ini
+
+# ==============================================================================
+# DATA FILES (Models are loaded from /mnt/artifacts, data not needed)
+# ==============================================================================
+
+# Large data files
+data/
+*.csv
+*.parquet
+*.json
+# Exception: Keep feature_columns.json for model loading
+!feature_columns.json
+
+# ==============================================================================
+# DEVELOPMENT AND TESTING (Not needed in production)
+# ==============================================================================
+
+# Test files
+tests/
+test_*
+*_test.py
+pytest.ini
+tox.ini
+
+# Development tools
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.tox/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# ==============================================================================
+# VERSION CONTROL AND CI/CD (Not needed in deployment)
+# ==============================================================================
+
+# Git files
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# CI/CD files
+.gitlab-ci.yml
+.travis.yml
+Jenkinsfile
+azure-pipelines.yml
+
+# ==============================================================================
+# PYTHON CACHE AND TEMPORARY FILES
+# ==============================================================================
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.py[cod]
+*$py.class
+
+# Virtual environments
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.env
+.venv
+
+# Temporary files
+*.tmp
+*.temp
+.tmp/
+.cache/
+logs/
+log/
+*.log
+
+# ==============================================================================
+# BUILD AND DISTRIBUTION (Not needed for endpoint)
+# ==============================================================================
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Distribution files
+*.tar.gz
+*.whl
+*.zip
+
+# ==============================================================================
+# EXAMPLE AND DEMO FILES (Not needed for production API)
+# ==============================================================================
+
+# Example files
+example/
+examples/
+demo/
+sample/
+tutorial/
+
+# ==============================================================================
+# KEEP ONLY ESSENTIAL FILES FOR PREDICTION ENDPOINT
+# ==============================================================================
+
+# Files that SHOULD be included (exceptions to above rules):
+# - src/api/domino_endpoint.py (main endpoint file)
+# - scripts/data_config.py (path configuration utility)
+# - requirements.txt (Python dependencies)
+# - Model files from /mnt/artifacts/ (loaded at runtime, not in project files)
+
+# ==============================================================================
+# ARTIFACTS AND REPORTS (Too large, not needed for prediction)
+# ==============================================================================
+
+# MLflow artifacts (models loaded from /mnt/artifacts at runtime)
+mlruns/
+mlartifacts/
+
+# Reports and visualizations
+reports/
+*.png
+*.jpg
+*.jpeg
+*.svg
+*.pdf
+*.html
+
+# Large model files (loaded from artifacts directory)
+*.pkl
+*.joblib
+*.model
+*.h5
+*.pt
+*.pth
+
+# ==============================================================================
+# DOMINO-SPECIFIC EXCLUDES
+# ==============================================================================
+
+# Domino workspace files (not needed in endpoint)
+.domino/
+domino.log
+
+# Large dataset directories
+/mnt/data/
+/domino/datasets/

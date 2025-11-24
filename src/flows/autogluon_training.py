@@ -45,34 +45,10 @@ class AutoGluonTrainingTask:
         # AutoGluon configurations to test
         self.configurations = [
             {
-                'name': 'best_quality_300s',
-                'preset': 'best_quality',
-                'time_limit': 300,
-                'description': 'Best quality preset with 5-minute time limit'
-            },
-            {
-                'name': 'best_quality_600s', 
-                'preset': 'best_quality',
-                'time_limit': 600,
-                'description': 'Best quality preset with 10-minute time limit'
-            },
-            {
-                'name': 'high_quality_300s',
-                'preset': 'high_quality', 
-                'time_limit': 300,
-                'description': 'High quality preset with 5-minute time limit'
-            },
-            {
-                'name': 'high_quality_600s',
-                'preset': 'high_quality',
-                'time_limit': 600, 
-                'description': 'High quality preset with 10-minute time limit'
-            },
-            {
-                'name': 'medium_quality_180s',
-                'preset': 'medium_quality',
-                'time_limit': 180,
-                'description': 'Medium quality preset with 3-minute time limit'
+                'name': 'fast_demo_120s',
+                'preset': 'medium_quality_faster_train',
+                'time_limit': 120,
+                'description': 'Fast demo preset with 2-minute time limit'
             }
         ]
     
@@ -341,12 +317,18 @@ class AutoGluonTrainingTask:
                         'test_mean_mae': np.mean(test_mae_scores)
                     }
                     
-                    # Log aggregate metrics
+                    # Calculate primary score for easy comparison (performance + efficiency)
+                    primary_score = (aggregate_metrics['weighted_r2'] * 0.7 + 
+                                   aggregate_metrics['test_weighted_r2'] * 0.3 - 
+                                   min(total_training_time / 300.0, 0.5))  # Time penalty
+                    
+                    # Log standardized metrics for cross-framework comparison
+                    mlflow.log_metric("primary_score", primary_score)
                     mlflow.log_metric("weighted_r2", aggregate_metrics['weighted_r2'])
+                    mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("mean_rmse", aggregate_metrics['mean_rmse'])
                     mlflow.log_metric("mean_mae", aggregate_metrics['mean_mae'])
                     mlflow.log_metric("consistency_score", aggregate_metrics['consistency_score'])
-                    mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("total_training_time", total_training_time)
                     
                     # Save model results with key information

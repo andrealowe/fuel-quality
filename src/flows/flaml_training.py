@@ -46,34 +46,10 @@ class FLAMLTrainingTask:
         # FLAML configurations to test
         self.configurations = [
             {
-                'name': 'flaml_rf_300s',
-                'estimator_list': ['rf'],
-                'time_budget': 300,
-                'description': 'Random Forest with 5-minute optimization'
-            },
-            {
-                'name': 'flaml_xgboost_300s',
-                'estimator_list': ['xgboost'],
-                'time_budget': 300,
-                'description': 'XGBoost with 5-minute optimization'
-            },
-            {
-                'name': 'flaml_lgbm_300s',
-                'estimator_list': ['lgbm'],
-                'time_budget': 300,
-                'description': 'LightGBM with 5-minute optimization'
-            },
-            {
-                'name': 'flaml_extra_trees_180s',
-                'estimator_list': ['extra_tree'],
-                'time_budget': 180,
-                'description': 'ExtraTrees with 3-minute optimization'
-            },
-            {
-                'name': 'flaml_multi_600s',
-                'estimator_list': ['rf', 'xgboost', 'lgbm', 'extra_tree'],
-                'time_budget': 600,
-                'description': 'All estimators with 10-minute total budget'
+                'name': 'flaml_fast_120s',
+                'estimator_list': ['lgbm', 'rf'],
+                'time_budget': 120,
+                'description': 'LightGBM and Random Forest with 2-minute optimization'
             }
         ]
     
@@ -354,12 +330,18 @@ class FLAMLTrainingTask:
                         'estimator_diversity': len(set(best_estimators))
                     }
                     
-                    # Log aggregate metrics
+                    # Calculate primary score for easy comparison (performance + efficiency)
+                    primary_score = (aggregate_metrics['weighted_r2'] * 0.7 + 
+                                   aggregate_metrics['test_weighted_r2'] * 0.3 - 
+                                   min(total_training_time / 300.0, 0.5))  # Time penalty
+                    
+                    # Log standardized metrics for cross-framework comparison
+                    mlflow.log_metric("primary_score", primary_score)
                     mlflow.log_metric("weighted_r2", aggregate_metrics['weighted_r2'])
+                    mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("mean_rmse", aggregate_metrics['mean_rmse'])
                     mlflow.log_metric("mean_mae", aggregate_metrics['mean_mae'])
                     mlflow.log_metric("consistency_score", aggregate_metrics['consistency_score'])
-                    mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("total_training_time", total_training_time)
                     mlflow.log_metric("estimator_diversity", aggregate_metrics['estimator_diversity'])
                     

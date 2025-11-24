@@ -26,7 +26,12 @@
       "Bash(jobs)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
-      "Bash(git push:*)"
+      "Bash(git push:*)",
+      "Read(/mnt/artifacts/**)",
+      "Read(/workflow/**)",
+      "Read(/workflow/outputs/**)",
+      "Read(/mnt/artifacts/flows/data_preparation/**)",
+      "Read(/workflow/inputs/**)"
     ],
     "deny": [],
     "ask": []
