@@ -3,7 +3,7 @@
     "name": "Synthetic Diesel Fuel Quality Dataset",
     "description": "Synthetic dataset for predicting diesel fuel quality from refinery process inputs",
     "n_samples": 8000,
-    "generation_date": "2025-11-19T01:31:03.584425",
+    "generation_date": "2025-11-21T19:57:42.484727",
     "random_seed": 42,
     "standards_reference": "ASTM D975-24",
     "quality_pass_rate": "~85-90%",
