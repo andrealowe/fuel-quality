@@ -90,11 +90,15 @@ class DieselTrainingSetManager:
         
         # Add required monitoring columns
         train_df['event_id'] = [str(uuid.uuid4()) for _ in range(len(train_df))]
-        train_df['timestamp'] = pd.date_range(
+        
+        # Create timestamps with microsecond precision (compatible with Spark/Parquet)
+        timestamps = pd.date_range(
             start='2024-01-01', 
             periods=len(train_df), 
             freq='1h'
         )
+        # Convert to datetime64[us] to avoid nanosecond precision issues
+        train_df['timestamp'] = timestamps.astype('datetime64[us]')
         train_df['data_type'] = 'training'
         
         # Determine feature columns from actual dataset (exclude targets and metadata)

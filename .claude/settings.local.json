@@ -31,7 +31,11 @@
       "Read(/workflow/**)",
       "Read(/workflow/outputs/**)",
       "Read(/mnt/artifacts/flows/data_preparation/**)",
-      "Read(/workflow/inputs/**)"
+      "Read(/workflow/inputs/**)",
+      "Read(/mnt/artifacts/**)",
+      "Read(/mnt/artifacts/models/**)",
+      "WebFetch(domain:mlflow.org)",
+      "Read(/mnt/artifacts/**)"
     ],
     "deny": [],
     "ask": []
