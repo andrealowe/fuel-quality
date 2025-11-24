@@ -180,24 +180,10 @@ class TraditionalMLTrainingTask:
             raise
     
     def _load_prepared_data(self) -> tuple:
-        """Load prepared data from previous Flow task or local storage"""
+        """Load prepared data directly from processed dataset"""
         try:
-            # Try to load from Flow inputs first
-            if self.flow_io.is_flow_execution():
-                train_data = self.flow_io.read_flow_input("train_data")
-                val_data = self.flow_io.read_flow_input("validation_data")
-                test_data = self.flow_io.read_flow_input("test_data")
-                feature_metadata = self.flow_io.read_flow_input("feature_metadata")
-                
-                if all([train_data, val_data, test_data, feature_metadata]):
-                    logger.info("Loaded data from Flow inputs")
-                    train_df = pd.read_parquet(train_data) if isinstance(train_data, str) else pd.DataFrame(train_data)
-                    val_df = pd.read_parquet(val_data) if isinstance(val_data, str) else pd.DataFrame(val_data)
-                    test_df = pd.read_parquet(test_data) if isinstance(test_data, str) else pd.DataFrame(test_data)
-                    return train_df, val_df, test_df, feature_metadata
-            
-            # Fallback to local data manager
-            logger.info("Loading data from local storage")
+            # Load directly from processed data for demo purposes
+            logger.info("Loading data directly from processed dataset")
             data_manager = DataManager()
             df = data_manager.load_and_validate_data()
             train_df, val_df, test_df = data_manager.create_train_val_test_split(df)
@@ -209,6 +195,7 @@ class TraditionalMLTrainingTask:
                 'target_columns': FlowConfig.TARGET_COLUMNS
             }
             
+            logger.info(f"Loaded data: train={len(train_df)}, val={len(val_df)}, test={len(test_df)}")
             return train_df, val_df, test_df, feature_metadata
             
         except Exception as e:

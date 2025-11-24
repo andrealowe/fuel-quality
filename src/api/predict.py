@@ -12,10 +12,20 @@ import numpy as np
 import pickle
 import json
 import sys
+import uuid
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Optional
 import logging
+
+# Domino monitoring imports
+try:
+    from domino import data_capture
+    MONITORING_AVAILABLE = True
+    logger.info("Domino monitoring enabled")
+except ImportError:
+    MONITORING_AVAILABLE = False
+    logger.warning("Domino monitoring not available - running without data capture")
 
 # Add project root to path
 sys.path.insert(0, '/mnt/code')
@@ -83,7 +93,7 @@ async def load_models():
     
     try:
         logger.info("Loading models and scalers...")
-        paths = get_data_paths()
+        paths = get_data_paths('Diesel-IQ')
         
         # Load feature columns
         feature_path = paths['models_path'] / 'feature_columns.json'
@@ -231,16 +241,69 @@ async def predict_quality(input_data: ProcessInput) -> PredictionResponse:
         # Create response
         quality_pred = QualityPrediction(**predictions)
         
+        # Generate unique event ID for monitoring
+        event_id = str(uuid.uuid4())
+        prediction_time = datetime.now(timezone.utc)
+        
         response = PredictionResponse(
             predictions=quality_pred,
             confidence=confidence,
             compliance_status=compliance_status,
             metadata={
-                "prediction_time": datetime.now().isoformat(),
+                "prediction_time": prediction_time.isoformat(),
                 "model_version": "1.0.0",
-                "features_used": len(input_vector)
+                "features_used": len(input_vector),
+                "event_id": event_id
             }
         )
+        
+        # Capture data for monitoring (if Domino monitoring is available)
+        if MONITORING_AVAILABLE:
+            try:
+                # Prepare monitoring data
+                monitoring_data = {
+                    "event_id": event_id,
+                    "timestamp": prediction_time.isoformat(),
+                    # Input features with descriptive names
+                    "crude_api_gravity": input_data.crude_api_gravity,
+                    "crude_sulfur_ppm": input_data.crude_sulfur_ppm,
+                    "crude_nitrogen_ppm": input_data.crude_nitrogen_ppm,
+                    "crude_tan": input_data.crude_tan,
+                    "distillation_temp_top": input_data.distillation_temp_top,
+                    "distillation_temp_middle": input_data.distillation_temp_middle,
+                    "distillation_temp_bottom": input_data.distillation_temp_bottom,
+                    "hydrotreating_temp": input_data.hydrotreating_temp,
+                    "hydrotreating_pressure": input_data.hydrotreating_pressure,
+                    "hydrogen_flow_rate": input_data.hydrogen_flow_rate,
+                    "catalyst_age_days": input_data.catalyst_age_days,
+                    "lhsv": input_data.lhsv,
+                    "feedstock_api": input_data.feedstock_api,
+                    "feedstock_aromatics": input_data.feedstock_aromatics,
+                    "feedstock_sulfur": input_data.feedstock_sulfur,
+                    # Predictions for all quality parameters
+                    "predicted_cetane_number": predictions.get("cetane_number"),
+                    "predicted_sulfur_ppm": predictions.get("sulfur_ppm"),
+                    "predicted_viscosity_cst": predictions.get("viscosity_cst"),
+                    "predicted_flash_point_c": predictions.get("flash_point_c"),
+                    "predicted_cloud_point_c": predictions.get("cloud_point_c"),
+                    "predicted_aromatic_content": predictions.get("aromatic_content"),
+                    "predicted_density_gcc": predictions.get("density_gcc"),
+                    "predicted_quality_score": predictions.get("quality_score"),
+                    # Metadata
+                    "model_version": "1.0.0",
+                    "astm_compliance": compliance_status["overall_pass"],
+                    "confidence_score": confidence
+                }
+                
+                # Capture prediction data for monitoring
+                data_capture.capture(monitoring_data)
+                logger.info(f"Prediction data captured for monitoring (event_id: {event_id})")
+                
+            except Exception as e:
+                # Don't fail the prediction if monitoring fails
+                logger.warning(f"Failed to capture prediction data for monitoring: {e}")
+        else:
+            logger.debug("Domino monitoring not available - skipping data capture")
         
         logger.info("Prediction completed successfully")
         return response
