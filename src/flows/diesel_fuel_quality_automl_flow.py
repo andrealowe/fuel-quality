@@ -23,33 +23,16 @@ Or via Domino Flows UI after registration.
 """
 
 import sys
-from flytekit import workflow, task
+from flytekit import workflow
 from flytekit.types.file import FlyteFile
-from typing import Dict, Any, NamedTuple
+from typing import Dict, Any
 from flytekitplugins.domino.task import DominoJobConfig, DominoJobTask
 
 # Add project path for imports
 sys.path.insert(0, '/mnt/code')
 
-# Define output types for Flow tasks
-class DataPreparationOutput(NamedTuple):
-    """Output from data preparation task"""
-    preparation_summary: FlyteFile
-    train_data: FlyteFile
-    validation_data: FlyteFile
-    test_data: FlyteFile
-    feature_metadata: FlyteFile
-
-class TrainingOutput(NamedTuple):
-    """Output from training tasks"""
-    training_summary: FlyteFile
-
-class ComparisonOutput(NamedTuple):
-    """Output from model comparison task"""
-    comparison_results: FlyteFile
-
 @workflow
-def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
+def diesel_fuel_quality_automl_workflow():
     """
     Multi-AutoML Workflow for Diesel Fuel Quality Prediction
     
@@ -60,7 +43,7 @@ def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
     4. Registering the champion model for production deployment
     
     Returns:
-        ComparisonOutput: Final comparison results and champion model info
+        Final comparison results and champion model info
     """
     
     # ========================================
@@ -80,7 +63,7 @@ def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
             "feature_metadata": FlyteFile
         },
         use_latest=True,
-        cache=True
+        cache=False  # Disable cache to avoid permission issues
     )
     
     # Execute data preparation
@@ -106,7 +89,7 @@ def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
             "training_summary": FlyteFile
         },
         use_latest=True,
-        cache=True
+        cache=False
     )
     
     # FLAML Training Task
@@ -125,7 +108,7 @@ def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
             "training_summary": FlyteFile
         },
         use_latest=True,
-        cache=True
+        cache=False
     )
     
     # H2O AutoML Training Task
@@ -144,7 +127,7 @@ def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
             "training_summary": FlyteFile
         },
         use_latest=True,
-        cache=True
+        cache=False
     )
     
     # Traditional ML Training Task
@@ -163,36 +146,36 @@ def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
             "training_summary": FlyteFile
         },
         use_latest=True,
-        cache=True
+        cache=False
     )
     
     # Execute all training tasks in parallel (they all depend on data_result)
     autogluon_result = autogluon_training_task(
-        train_data=data_result.train_data,
-        validation_data=data_result.validation_data,
-        test_data=data_result.test_data,
-        feature_metadata=data_result.feature_metadata
+        train_data=data_result[1],  # train_data
+        validation_data=data_result[2],  # validation_data 
+        test_data=data_result[3],  # test_data
+        feature_metadata=data_result[4]  # feature_metadata
     )
     
     flaml_result = flaml_training_task(
-        train_data=data_result.train_data,
-        validation_data=data_result.validation_data,
-        test_data=data_result.test_data,
-        feature_metadata=data_result.feature_metadata
+        train_data=data_result[1],  # train_data
+        validation_data=data_result[2],  # validation_data
+        test_data=data_result[3],  # test_data
+        feature_metadata=data_result[4]  # feature_metadata
     )
     
     h2o_result = h2o_training_task(
-        train_data=data_result.train_data,
-        validation_data=data_result.validation_data,
-        test_data=data_result.test_data,
-        feature_metadata=data_result.feature_metadata
+        train_data=data_result[1],  # train_data
+        validation_data=data_result[2],  # validation_data
+        test_data=data_result[3],  # test_data
+        feature_metadata=data_result[4]  # feature_metadata
     )
     
     traditional_result = traditional_training_task(
-        train_data=data_result.train_data,
-        validation_data=data_result.validation_data,
-        test_data=data_result.test_data,
-        feature_metadata=data_result.feature_metadata
+        train_data=data_result[1],  # train_data
+        validation_data=data_result[2],  # validation_data
+        test_data=data_result[3],  # test_data
+        feature_metadata=data_result[4]  # feature_metadata
     )
     
     # ========================================
@@ -218,10 +201,10 @@ def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
     
     # Execute comparison (depends on all training outputs)
     comparison_result = model_comparison_task(
-        autogluon_summary=autogluon_result.training_summary,
-        flaml_summary=flaml_result.training_summary,
-        h2o_summary=h2o_result.training_summary,
-        traditional_summary=traditional_result.training_summary
+        autogluon_summary=autogluon_result,
+        flaml_summary=flaml_result,
+        h2o_summary=h2o_result,
+        traditional_summary=traditional_result
     )
     
     # Return final comparison results
@@ -229,7 +212,7 @@ def diesel_fuel_quality_automl_workflow() -> ComparisonOutput:
 
 # Alternative workflow for testing individual components
 @workflow
-def test_data_preparation_workflow() -> DataPreparationOutput:
+def test_data_preparation_workflow():
     """Test workflow for data preparation only"""
     
     data_preparation_task = DominoJobTask(
@@ -245,13 +228,13 @@ def test_data_preparation_workflow() -> DataPreparationOutput:
             "feature_metadata": FlyteFile
         },
         use_latest=True,
-        cache=True
+        cache=False
     )
     
     return data_preparation_task()
 
 @workflow 
-def test_single_training_workflow(framework: str = "autogluon") -> TrainingOutput:
+def test_single_training_workflow(framework: str = "autogluon"):
     """Test workflow for a single training framework"""
     
     # Data preparation
@@ -267,7 +250,7 @@ def test_single_training_workflow(framework: str = "autogluon") -> TrainingOutpu
             "test_data": FlyteFile,
             "feature_metadata": FlyteFile
         },
-        cache=True
+        cache=False
     )
     
     data_result = data_task()
@@ -298,14 +281,14 @@ def test_single_training_workflow(framework: str = "autogluon") -> TrainingOutpu
         outputs={
             "training_summary": FlyteFile
         },
-        cache=True
+        cache=False
     )
     
     return training_task(
-        train_data=data_result.train_data,
-        validation_data=data_result.validation_data,
-        test_data=data_result.test_data,
-        feature_metadata=data_result.feature_metadata
+        train_data=data_result[1],  # train_data
+        validation_data=data_result[2],  # validation_data
+        test_data=data_result[3],  # test_data
+        feature_metadata=data_result[4]  # feature_metadata
     )
 
 # Export the main workflow for Domino Flows
