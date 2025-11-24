@@ -1,0 +1,17 @@
+admin:
+  endpoint: localhost:30080
+  insecure: true
+
+storage:
+  type: stow
+  stow:
+    kind: s3
+    config:
+      disable_ssl: true
+
+cache:
+  max_size_mbs: 1024
+  target_gc_percent: 70
+  type: local
+  local:
+    path: /tmp/flyte-cache
