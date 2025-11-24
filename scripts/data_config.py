@@ -18,7 +18,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-def get_data_paths(project_name: str = 'diesel_fuel_quality'):
+def get_data_paths(project_name: str = 'Diesel-IQ'):
     """
     Get appropriate data storage paths based on Domino project type.
     
@@ -94,7 +94,7 @@ def get_data_paths(project_name: str = 'diesel_fuel_quality'):
     
     return paths
 
-def setup_project_structure(project_name: str = 'diesel_fuel_quality'):
+def setup_project_structure(project_name: str = 'Diesel-IQ'):
     """
     Set up complete project structure following ML engineering best practices.
     
@@ -141,7 +141,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     
     print("Setting up project structure for diesel fuel quality prediction...")
-    paths = setup_project_structure('diesel_fuel_quality')
+    paths = setup_project_structure('Diesel-IQ')
     
     print("\nProject structure created:")
     for name, path in paths.items():
