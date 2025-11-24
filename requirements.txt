@@ -3,3 +3,12 @@
 
 # Core packages that might need specific versions for compatibility
 pathlib2>=2.3.6
+
+# AutoML Neural Network Support (for AutoGluon FastAI models)
+autogluon.tabular[fastai]==1.4.0
+
+# FLAML AutoML with visualization capabilities
+flaml>=2.3.0
+
+# Jupyter widgets for rich notebook output
+ipywidgets>=8.0.0
