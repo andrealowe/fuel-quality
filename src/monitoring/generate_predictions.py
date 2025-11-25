@@ -282,6 +282,19 @@ class DieselPredictionGenerator:
             if prediction_result['success']:
                 successful_predictions += 1
                 
+                # Debug: Show first successful prediction structure
+                if successful_predictions == 1 and not dry_run:
+                    print(f"\n🔍 First successful API response structure:")
+                    print(f"   Format used: {prediction_result.get('format_used', 'unknown')}")
+                    
+                    api_response = prediction_result.get('prediction', {})
+                    if isinstance(api_response, dict):
+                        print(f"   Top-level keys: {list(api_response.keys())}")
+                        if 'result' in api_response and isinstance(api_response['result'], dict):
+                            print(f"   Result keys: {list(api_response['result'].keys())}")
+                    print(f"   Sample response: {str(api_response)[:150]}...")
+                    print()
+                
                 # Store prediction info
                 prediction_record = {
                     'sequence': i + 1,
@@ -344,10 +357,38 @@ class DieselPredictionGenerator:
             if len(predictions) > 0:
                 print()
                 print("Sample Predictions:")
-                sample = predictions[0]['prediction_result']['predictions']
-                for param, value in list(sample.items())[:4]:
-                    print(f"  {param}: {value}")
-                print(f"  ... and {len(sample) - 4} more parameters")
+                try:
+                    prediction_result = predictions[0]['prediction_result']
+                    
+                    # Handle different response structures
+                    if isinstance(prediction_result, dict):
+                        if 'result' in prediction_result and 'predictions' in prediction_result['result']:
+                            # Domino API structure: {'result': {'predictions': {'cetane_number': 47.27, ...}}}
+                            sample = prediction_result['result']['predictions']
+                        elif 'predictions' in prediction_result:
+                            # Direct predictions: {'predictions': {'cetane_number': 47.27, ...}}
+                            sample = prediction_result['predictions']
+                        elif 'prediction' in prediction_result:
+                            # Alternative structure: {'prediction': {'cetane_number': 47.27, ...}}
+                            sample = prediction_result['prediction']
+                        else:
+                            # Direct structure: {'cetane_number': 47.27, ...}
+                            sample = prediction_result
+                        
+                        # Show sample values
+                        if isinstance(sample, dict) and len(sample) > 0:
+                            for param, value in list(sample.items())[:4]:
+                                print(f"  {param}: {value}")
+                            if len(sample) > 4:
+                                print(f"  ... and {len(sample) - 4} more parameters")
+                        else:
+                            print(f"  Raw prediction result: {str(prediction_result)[:100]}...")
+                    else:
+                        print(f"  Raw prediction result: {str(prediction_result)[:100]}...")
+                        
+                except Exception as e:
+                    print(f"  ❌ Error parsing sample predictions: {e}")
+                    print(f"  Raw prediction structure: {str(predictions[0])[:200]}...")
         
         print()
         

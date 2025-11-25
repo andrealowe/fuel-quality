@@ -68,9 +68,17 @@ This will systematically test all request formats and show which one works.
 
 When successful, you should see:
 ```
-✅ Prediction 1 successful (format: Direct JSON)
-✅ Prediction 2 successful (format: Direct JSON)
+🔍 First successful API response structure:
+   Format used: Wrapped JSON
+   Top-level keys: ['model_time_in_ms', 'release', 'request_id', 'result', 'timing']
+   Result keys: ['compliance_status', 'confidence_scores', 'framework', 'model_version', 'overall_confidence', 'predictions']
+
+    2/2 predictions generated (4.1/sec)
+
+✅ Total: 2 successful, 0 failed
 ```
+
+The script automatically detects the Domino API response format: `{'result': {'predictions': {...}}}`
 
 If all formats fail, check:
 1. Network connectivity

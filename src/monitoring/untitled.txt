@@ -1,1 +1,0 @@
-can you use the mlflow call delete_registered_model() to remove the diesel_fuel_quality_champion model. Then manually register it instead of running the entire flow

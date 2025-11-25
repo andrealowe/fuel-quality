@@ -72,10 +72,12 @@ class AutoGluonTrainingTask:
             
             # Start parent MLflow run
             with mlflow.start_run(run_name="autogluon_training_suite") as parent_run:
-                # Set parent run tags
-                parent_tags = self.mlflow_manager.get_standard_tags("training", self.framework_name, is_parent=True)
-                for key, value in parent_tags.items():
-                    mlflow.set_tag(key, value)
+                # Set exactly 5 parent run tags
+                mlflow.set_tag("framework", self.framework_name)
+                mlflow.set_tag("run_type", "parent")
+                mlflow.set_tag("task_type", "training")
+                mlflow.set_tag("flow_stage", "automl_training")
+                mlflow.set_tag("total_configurations", str(len(self.configurations)))
                 
                 # Log parent parameters
                 parent_params = self.mlflow_manager.get_standard_params({
@@ -104,13 +106,14 @@ class AutoGluonTrainingTask:
                 # Log best configuration to parent run
                 if best_config:
                     mlflow.log_param("best_configuration", best_config)
-                    mlflow.log_metric("best_weighted_r2", best_score)
                     
-                    # Log standardized comparison metrics for easy MLflow comparison
+                    # Log exactly 5 parent run metrics for comparison
                     best_result = all_results[best_config]
-                    mlflow.log_metric("comparison_r2", best_result['metrics']['weighted_r2'])
-                    mlflow.log_metric("comparison_mae", best_result['metrics']['mean_mae'])
-                    mlflow.log_metric("comparison_rmse", best_result['metrics']['mean_rmse'])
+                    mlflow.log_metric("best_weighted_r2", best_result['metrics']['weighted_r2'])
+                    mlflow.log_metric("best_mean_rmse", best_result['metrics']['mean_rmse'])
+                    mlflow.log_metric("best_mean_mae", best_result['metrics']['mean_mae'])
+                    mlflow.log_metric("total_training_time", sum(r['training_time'] for r in all_results.values()))
+                    mlflow.log_metric("successful_configs", len(all_results))
                     
                     # Tag the best child run
                     client = mlflow.tracking.MlflowClient()
@@ -212,17 +215,12 @@ class AutoGluonTrainingTask:
             logger.info(f"Training AutoGluon configuration: {config_name}")
             
             with mlflow.start_run(run_name=config_name, nested=True) as child_run:
-                # Set child run tags
-                child_tags = self.mlflow_manager.get_standard_tags("training", self.framework_name)
-                child_tags.update({
-                    'configuration_name': config_name,
-                    'preset': config['preset'],
-                    'time_limit': str(config['time_limit']),
-                    'description': config['description']
-                })
-                
-                for key, value in child_tags.items():
-                    mlflow.set_tag(key, value)
+                # Set exactly 5 tags for child run
+                mlflow.set_tag("framework", self.framework_name)
+                mlflow.set_tag("configuration_name", config_name)
+                mlflow.set_tag("run_type", "child")
+                mlflow.set_tag("task_type", "training")
+                mlflow.set_tag("training_status", "in_progress")
                 
                 # Log configuration parameters
                 mlflow.log_param("preset", config['preset'])
@@ -291,13 +289,7 @@ class AutoGluonTrainingTask:
                         }
                         target_predictors[target_name] = predictor
                         
-                        # Log target-specific metrics
-                        mlflow.log_metric(f"{target_name}_val_r2", val_metrics['r2'])
-                        mlflow.log_metric(f"{target_name}_val_rmse", val_metrics['rmse'])
-                        mlflow.log_metric(f"{target_name}_val_mae", val_metrics['mae'])
-                        mlflow.log_metric(f"{target_name}_test_r2", test_metrics['r2'])
-                        mlflow.log_metric(f"{target_name}_test_rmse", test_metrics['rmse'])
-                        mlflow.log_metric(f"{target_name}_training_time", training_time)
+                        # Individual target metrics stored in results only (not logged to MLflow)
                         
                         logger.info(f"    {target_name}: Val R²={val_metrics['r2']:.4f}, Test R²={test_metrics['r2']:.4f}")
                         
@@ -329,14 +321,17 @@ class AutoGluonTrainingTask:
                                    aggregate_metrics['test_weighted_r2'] * 0.3 - 
                                    min(total_training_time / 300.0, 0.5))  # Time penalty
                     
-                    # Log standardized metrics for cross-framework comparison
-                    mlflow.log_metric("primary_score", primary_score)
+                    # Calculate compliance score (percentage of targets meeting basic quality thresholds)
+                    compliance_count = sum(1 for result in target_results.values() 
+                                         if result['validation_metrics']['r2'] > 0.5)
+                    compliance_score = compliance_count / len(target_results) if target_results else 0.0
+                    
+                    # Log exactly 5 metrics for clean comparison
                     mlflow.log_metric("weighted_r2", aggregate_metrics['weighted_r2'])
-                    mlflow.log_metric("test_weighted_r2", aggregate_metrics['test_weighted_r2'])
                     mlflow.log_metric("mean_rmse", aggregate_metrics['mean_rmse'])
                     mlflow.log_metric("mean_mae", aggregate_metrics['mean_mae'])
-                    mlflow.log_metric("consistency_score", aggregate_metrics['consistency_score'])
-                    mlflow.log_metric("total_training_time", total_training_time)
+                    mlflow.log_metric("training_time", total_training_time)
+                    mlflow.log_metric("compliance_score", compliance_score)
                     
                     # Save model results with key information
                     results_summary = {
