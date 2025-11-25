@@ -27,11 +27,32 @@ def cleanup_experiment(experiment_name, dry_run=False):
         experiment_id = experiment.experiment_id
         print(f"Found experiment: {experiment_name} (ID: {experiment_id})")
         
-        # Get all runs in the experiment
-        runs = client.search_runs(
-            experiment_ids=[experiment_id],
-            run_view_type=mlflow.entities.ViewType.ALL  # Include deleted runs too
-        )
+        # Get all runs in the experiment (handle pagination)
+        all_runs = []
+        page_token = None
+        max_results = 1000  # MLflow default limit
+        
+        while True:
+            search_result = client.search_runs(
+                experiment_ids=[experiment_id],
+                run_view_type=mlflow.entities.ViewType.ACTIVE_ONLY,  # Only get active runs for deletion
+                max_results=max_results,
+                page_token=page_token
+            )
+            
+            runs = search_result if hasattr(search_result, '__iter__') else search_result.runs if hasattr(search_result, 'runs') else []
+            if not runs:
+                break
+                
+            all_runs.extend(runs)
+            
+            # Check for pagination
+            if hasattr(search_result, 'next_page_token') and search_result.next_page_token:
+                page_token = search_result.next_page_token
+            else:
+                break
+        
+        runs = all_runs
         
         if not runs:
             print(f"✅ No runs found in experiment '{experiment_name}'")

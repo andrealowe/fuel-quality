@@ -694,6 +694,11 @@ class ModelComparisonTask:
                 mlflow.log_metric("champion_weighted_r2", champion_info['metrics']['weighted_r2'])
                 mlflow.log_metric("champion_training_time", champion_info['metrics']['training_time'])
                 
+                # Log standardized comparison metrics for easy comparison across experiments
+                mlflow.log_metric("comparison_r2", champion_info['metrics']['weighted_r2'])
+                mlflow.log_metric("comparison_mae", champion_info['metrics'].get('mean_mae', 0.0))
+                mlflow.log_metric("comparison_rmse", champion_info['metrics'].get('mean_rmse', 0.0))
+                
                 # Log comparison results for all frameworks
                 for result in comparison_analysis['comparison_data']:
                     framework = result['framework']

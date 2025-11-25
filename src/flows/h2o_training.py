@@ -110,8 +110,13 @@ class H2OTrainingTask:
                     mlflow.log_param("best_configuration", best_config)
                     mlflow.log_metric("best_weighted_r2", best_score)
                     
-                    # Tag the best child run
+                    # Log standardized comparison metrics for easy MLflow comparison
                     best_result = all_results[best_config]
+                    mlflow.log_metric("comparison_r2", best_result['metrics']['weighted_r2'])
+                    mlflow.log_metric("comparison_mae", best_result['metrics']['mean_mae'])
+                    mlflow.log_metric("comparison_rmse", best_result['metrics']['mean_rmse'])
+                    
+                    # Tag the best child run
                     client = mlflow.tracking.MlflowClient()
                     client.set_tag(best_result['run_id'], "best_model_in_framework", "true")
                     client.set_tag(best_result['run_id'], "champion_score", str(best_score))
