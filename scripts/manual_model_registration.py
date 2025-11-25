@@ -3,7 +3,7 @@
 Manual Model Registration Script
 
 This script:
-1. Deletes the existing diesel_fuel_quality_champion model
+1. Deletes the existing diesel_fuel_quality_production model
 2. Finds the best experiment run from recent Flow executions
 3. Registers it as a new model with the model card description
 """
@@ -22,7 +22,7 @@ def delete_existing_model():
     """Delete the existing registered model"""
     try:
         client = MlflowClient()
-        model_name = "diesel_fuel_quality_champion"
+        model_name = "diesel_fuel_quality_production"
         
         # Check if model exists
         try:
@@ -177,7 +177,7 @@ def register_champion_model(run, model_card_content):
     """Register the champion model with model card description"""
     try:
         client = MlflowClient()
-        model_name = "diesel_fuel_quality_champion"
+        model_name = "diesel_fuel_quality_production"
         
         # Get champion info from run tags
         champion_framework = run.data.tags.get('champion_framework', 'unknown')
@@ -302,7 +302,7 @@ def main():
     print("=" * 60)
     print("REGISTRATION COMPLETE")
     print("=" * 60)
-    print(f"✅ Successfully registered: diesel_fuel_quality_champion")
+    print(f"✅ Successfully registered: diesel_fuel_quality_production")
     print(f"✅ Model version: {model_version.version}")
     print(f"✅ Stage: Production")
     print(f"✅ Source run: {best_run.info.run_id}")
