@@ -69,13 +69,30 @@ class DieselPredictionGenerator:
         if not self.base_data_path.exists():
             raise FileNotFoundError(f"Base dataset not found: {self.base_data_path}")
         
-        self.base_data = pd.read_csv(self.base_data_path)
-        print(f"✅ Base data loaded: {len(self.base_data)} samples")
+        # Load dataset and select only the input feature columns
+        df = pd.read_csv(self.base_data_path)
+        
+        # Select only the 15 input parameters that match the endpoint function
+        required_columns = [
+            'crude_api_gravity', 'crude_sulfur_ppm', 'crude_nitrogen_ppm', 'crude_tan',
+            'distillation_temp_top', 'distillation_temp_middle', 'distillation_temp_bottom',
+            'distillation_pressure', 'feed_rate_bpd', 'reflux_ratio',
+            'hydrotreat_temp', 'hydrotreat_pressure', 'hydrogen_ratio',
+            'lhsv', 'catalyst_age_days'
+        ]
+        
+        # Verify all required columns exist
+        missing_columns = [col for col in required_columns if col not in df.columns]
+        if missing_columns:
+            raise ValueError(f"Missing required columns in dataset: {missing_columns}")
+        
+        self.base_data = df[required_columns].copy()
+        print(f"✅ Base data loaded: {len(self.base_data)} samples with {len(required_columns)} input parameters")
         
     def generate_realistic_variation(self, base_sample: Dict, drift_factor: float = 0.0) -> Dict:
         """Generate realistic variation of base sample with optional drift"""
         
-        # Define realistic ranges for each parameter
+        # Define realistic ranges for each parameter (matching endpoint function parameters)
         param_ranges = {
             "crude_api_gravity": (25, 45, 0.5),  # (min, max, std)
             "crude_sulfur_ppm": (100, 8000, 200),
@@ -84,14 +101,14 @@ class DieselPredictionGenerator:
             "distillation_temp_top": (80, 120, 2),
             "distillation_temp_middle": (220, 280, 5),
             "distillation_temp_bottom": (350, 420, 10),
-            "hydrotreating_temp": (300, 380, 5),
-            "hydrotreating_pressure": (35, 55, 2),
-            "hydrogen_flow_rate": (80, 150, 5),
-            "catalyst_age_days": (1, 365, 30),
+            "distillation_pressure": (1.0, 3.0, 0.1),
+            "feed_rate_bpd": (50000, 150000, 5000),
+            "reflux_ratio": (0.5, 2.0, 0.1),
+            "hydrotreat_temp": (300, 380, 5),
+            "hydrotreat_pressure": (35, 55, 2),
+            "hydrogen_ratio": (80, 150, 5),
             "lhsv": (1.0, 3.0, 0.1),
-            "feedstock_api": (20, 35, 1),
-            "feedstock_aromatics": (10, 30, 2),
-            "feedstock_sulfur": (100, 1000, 50)
+            "catalyst_age_days": (1, 365, 30)
         }
         
         variation = {}
@@ -118,41 +135,84 @@ class DieselPredictionGenerator:
         return variation
     
     def call_prediction_api(self, input_data: Dict) -> Dict:
-        """Call the model API for prediction"""
-        try:
-            # Prepare request
-            headers = {'Content-Type': 'application/json'}
-            
-            # Use HTTP Basic Auth if token provided
-            auth = (self.api_token, self.api_token) if self.api_token != "test-token" else None
-            
-            # Make request
-            response = requests.post(
-                self.api_url,
-                json=input_data,
-                headers=headers,
-                auth=auth,
-                timeout=30
-            )
-            
-            # Check response
-            response.raise_for_status()
-            result = response.json()
-            
-            return {
-                'success': True,
-                'prediction': result,
-                'response_time': response.elapsed.total_seconds()
+        """Call the model API for prediction with multiple format attempts"""
+        
+        # List of request formats to try
+        request_formats = [
+            # Format 1: Direct JSON body
+            {
+                'name': 'Direct JSON',
+                'method': 'json_body',
+                'data': input_data
+            },
+            # Format 2: Query parameters (common for individual parameter functions)
+            {
+                'name': 'Query Parameters', 
+                'method': 'query_params',
+                'data': input_data
+            },
+            # Format 3: Wrapped JSON with "data" key
+            {
+                'name': 'Wrapped JSON',
+                'method': 'json_body', 
+                'data': {"data": input_data}
+            },
+            # Format 4: Array format with ordered values
+            {
+                'name': 'Array Format',
+                'method': 'json_body',
+                'data': {"data": [list(input_data.values())]}
             }
-            
-        except requests.exceptions.Timeout:
-            return {'success': False, 'error': 'Request timeout'}
-        except requests.exceptions.ConnectionError:
-            return {'success': False, 'error': 'Connection error - is the API running?'}
-        except requests.exceptions.HTTPError as e:
-            return {'success': False, 'error': f'HTTP {response.status_code}: {e}'}
-        except Exception as e:
-            return {'success': False, 'error': f'Unexpected error: {e}'}
+        ]
+        
+        headers = {'Content-Type': 'application/json'}
+        auth = (self.api_token, self.api_token) if self.api_token != "test-token" else None
+        
+        last_error = None
+        
+        for fmt in request_formats:
+            try:
+                if fmt['method'] == 'json_body':
+                    response = requests.post(
+                        self.api_url,
+                        json=fmt['data'],
+                        headers=headers,
+                        auth=auth,
+                        timeout=30
+                    )
+                elif fmt['method'] == 'query_params':
+                    response = requests.post(
+                        self.api_url,
+                        params=fmt['data'],
+                        auth=auth,
+                        timeout=30
+                    )
+                
+                # If successful (200), return the result
+                if response.status_code == 200:
+                    result = response.json()
+                    return {
+                        'success': True,
+                        'prediction': result,
+                        'response_time': response.elapsed.total_seconds(),
+                        'format_used': fmt['name']
+                    }
+                
+                # Store the error for potential debugging
+                last_error = f"{fmt['name']}: HTTP {response.status_code} - {response.text[:100]}"
+                
+            except requests.exceptions.Timeout:
+                last_error = f"{fmt['name']}: Request timeout"
+            except requests.exceptions.ConnectionError:
+                last_error = f"{fmt['name']}: Connection error"
+            except Exception as e:
+                last_error = f"{fmt['name']}: {str(e)[:100]}"
+        
+        # If all formats failed, return the last error
+        return {
+            'success': False, 
+            'error': f'All request formats failed. Last error: {last_error}'
+        }
     
     def generate_predictions(self, count: int, drift_factor: float = 0.0, dry_run: bool = False):
         """Generate multiple predictions with realistic data"""
@@ -229,7 +289,8 @@ class DieselPredictionGenerator:
                     'input_data': test_input,
                     'prediction_result': prediction_result['prediction'],
                     'response_time': prediction_result['response_time'],
-                    'drift_factor': drift_factor
+                    'drift_factor': drift_factor,
+                    'format_used': prediction_result.get('format_used', 'unknown')
                 }
                 
                 predictions.append(prediction_record)
