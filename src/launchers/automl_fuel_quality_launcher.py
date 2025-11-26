@@ -356,35 +356,68 @@ class AutoMLFuelQualityLauncher:
         return df
     
     def _determine_target_columns(self, df):
-        """Determine target columns based on user selection and available data"""
-        target_mapping = {
-            'fuel_quality_score': ['fuel_quality_score', 'quality_score', 'overall_quality'],
-            'cetane_number': ['cetane_number', 'cetane', 'cn'],
-            'sulfur_content': ['sulfur_content', 'sulfur_ppm', 'sulfur'],
-            'equipment_health': ['equipment_health', 'health_score', 'condition'],
-            'process_efficiency': ['process_efficiency', 'efficiency', 'performance'],
-            'estimated_quality_score': ['estimated_quality_score', 'text_quality'],
-            'image_quality_score': ['image_quality_score', 'visual_quality']
+        """Automatically determine target columns based on data source and available data"""
+        
+        # Define smart target selection based on data source
+        data_source_targets = {
+            'process_sensors': [
+                'fuel_quality_score', 'quality_score', 'overall_quality',  # Primary targets
+                'cetane_number', 'cetane', 'cn',                            # Fuel properties
+                'sulfur_content', 'sulfur_ppm', 'sulfur',                   # Compliance
+                'viscosity_cst', 'viscosity', 'density_gcc', 'density'      # Physical properties
+            ],
+            'operation_logs': [
+                'estimated_quality_score', 'text_quality', 'quality_indicator',  # Text-derived
+                'fuel_quality_score', 'quality_score', 'overall_quality',        # Fallbacks
+                'process_efficiency', 'efficiency', 'performance'                 # Process metrics
+            ],
+            'equipment_photos': [
+                'image_quality_score', 'visual_quality', 'equipment_condition',  # Image-derived
+                'equipment_health', 'health_score', 'condition',                  # Equipment status
+                'maintenance_score', 'reliability_score'                          # Maintenance metrics
+            ],
+            'multi_modal': [
+                'fuel_quality_score', 'quality_score', 'overall_quality',        # Primary
+                'estimated_quality_score', 'image_quality_score',                 # Multi-modal
+                'equipment_health', 'process_efficiency'                          # Secondary
+            ]
         }
         
-        available_targets = []
-        selected_targets = self.args.prediction_targets.split(',')
+        # Get potential targets for this data source
+        potential_targets = data_source_targets.get(self.args.data_source, [])
         
-        for target in selected_targets:
-            possible_cols = target_mapping.get(target, [target])
-            for col in possible_cols:
-                if col in df.columns:
-                    available_targets.append(col)
+        # Find the first available target in order of preference
+        available_targets = []
+        for target in potential_targets:
+            if target in df.columns:
+                available_targets.append(target)
+                logger.info(f"Selected target '{target}' for {self.args.data_source} data")
+                break
+        
+        # Fallback 1: Look for any numeric column with "quality", "score", or "efficiency"
+        if not available_targets:
+            numeric_cols = df.select_dtypes(include=[np.number]).columns
+            priority_keywords = ['quality', 'score', 'efficiency', 'performance', 'health']
+            
+            for keyword in priority_keywords:
+                matching_cols = [col for col in numeric_cols if keyword.lower() in col.lower()]
+                if matching_cols:
+                    available_targets = [matching_cols[0]]
+                    logger.info(f"Found target by keyword '{keyword}': {available_targets[0]}")
                     break
         
+        # Fallback 2: Use the last numeric column as target
         if not available_targets:
-            # Fallback: use the last numeric column as target
             numeric_cols = df.select_dtypes(include=[np.number]).columns
             if len(numeric_cols) > 0:
                 available_targets = [numeric_cols[-1]]
-                logger.warning(f"No matching targets found, using {available_targets[0]} as target")
+                logger.warning(f"No ideal targets found, using last numeric column: {available_targets[0]}")
         
-        logger.info(f"Target columns identified: {available_targets}")
+        # Fallback 3: Error if no numeric columns
+        if not available_targets:
+            raise ValueError(f"No suitable target columns found for {self.args.data_source} data")
+        
+        logger.info(f"Target columns for {self.args.data_source}: {available_targets}")
         return available_targets
     
     def _get_time_budget(self):
@@ -528,10 +561,11 @@ class AutoMLFuelQualityLauncher:
 Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 ## Training Configuration
-- **Data Source**: {self.args.data_source}
+- **Data Source**: {self.args.data_source} 
 - **Training Intensity**: {self.args.training_intensity}
 - **Business Priority**: {self.args.business_priority}
 - **Data Quality Check**: {'Enabled' if self.args.data_quality_check else 'Disabled'}
+- **Target Selection**: Automatic based on data source
 
 ## Data Summary
 - **Total Samples**: {len(df)}
@@ -608,9 +642,7 @@ Examples:
                        default='process_sensors',
                        help='Type of data to train on')
     
-    parser.add_argument('--prediction_targets',
-                       default='fuel_quality_score',
-                       help='Comma-separated list of targets to predict')
+# Prediction targets are now automatically selected based on data source
     
     parser.add_argument('--training_intensity',
                        choices=['quick_demo', 'standard_training', 'production_quality'], 
