@@ -16,7 +16,7 @@ The AutoML Fuel Quality Predictor enables self-service model training using Auto
 - **Domino Data Lab** platform access with Launcher permissions
 - **Python 3.8+** with AutoGluon installed
 - **Hardware**: Large compute tier recommended (4+ CPU cores, 16GB+ RAM)
-- **Storage**: Minimum 5GB available space for models and results
+- **Storage**: ~150MB-1.5GB total (automatic cleanup keeps only latest 3 runs)
 
 ### Required Python Packages
 ```bash
@@ -211,6 +211,33 @@ The launcher includes example files for testing in `/mnt/code/src/launchers/exam
 - `control_panel_image3.txt` - Control panel reading metadata
 
 *Note: In production, these would be actual image files (.jpg, .png). The text files contain metadata that simulates image analysis results.*
+
+## 🧹 Automatic Storage Management
+
+**The launcher automatically manages storage to prevent disk space issues:**
+
+### Storage Behavior
+- ✅ **Auto-cleanup**: Automatically keeps only the **latest 3 runs**
+- ✅ **Smart deletion**: Removes oldest runs when starting new training
+- ✅ **Zero maintenance**: No manual cleanup required
+- ✅ **Predictable usage**: Maximum ~1.5GB total storage
+
+### Storage Per Run
+- **Quick Demo**: ~15-40MB per run
+- **Standard Training**: ~35-115MB per run  
+- **Production Quality**: ~110-530MB per run
+- **Maximum Total**: 3 × 530MB = ~1.5GB worst case
+
+### Storage Location
+```
+/mnt/artifacts/launcher_results/
+├── run_20241126_143022/    # Most recent run (kept)
+├── run_20241126_141155/    # Second most recent (kept)  
+├── run_20241126_135404/    # Third most recent (kept)
+└── [older runs deleted automatically]
+```
+
+**No action required** - the system manages storage automatically!
 
 ## User Guide for Oil & Gas Experts
 
