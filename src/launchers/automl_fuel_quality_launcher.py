@@ -423,6 +423,7 @@ class AutoMLFuelQualityLauncher:
     def _get_time_budget(self):
         """Convert training intensity to time budget"""
         intensity_mapping = {
+            'quick': 300,           # 5 minutes (alias)
             'quick_demo': 300,      # 5 minutes
             'standard_training': 900, # 15 minutes  
             'production_quality': 3600 # 1 hour
@@ -645,7 +646,7 @@ Examples:
 # Prediction targets are now automatically selected based on data source
     
     parser.add_argument('--training_intensity',
-                       choices=['quick_demo', 'standard_training', 'production_quality'], 
+                       choices=['quick', 'quick_demo', 'standard_training', 'production_quality'], 
                        default='standard_training',
                        help='Training time and thoroughness')
     
