@@ -501,12 +501,12 @@ class AutoMLFuelQualityLauncher:
         logger.info("Performing data quality checks")
         
         quality_report = {
-            'total_rows': len(df),
-            'total_columns': len(df.columns),
-            'missing_data': df.isnull().sum().to_dict(),
-            'duplicate_rows': df.duplicated().sum(),
-            'numeric_columns': len(df.select_dtypes(include=[np.number]).columns),
-            'categorical_columns': len(df.select_dtypes(include=['object']).columns)
+            'total_rows': int(len(df)),
+            'total_columns': int(len(df.columns)),
+            'missing_data': {k: int(v) for k, v in df.isnull().sum().to_dict().items()},
+            'duplicate_rows': int(df.duplicated().sum()),
+            'numeric_columns': int(len(df.select_dtypes(include=[np.number]).columns)),
+            'categorical_columns': int(len(df.select_dtypes(include=['object']).columns))
         }
         
         # Save quality report
@@ -554,9 +554,17 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
             # Add top 5 features
             feature_importance = result['feature_importance']
             if isinstance(feature_importance, dict):
-                sorted_features = sorted(feature_importance.items(), key=lambda x: abs(x[1]), reverse=True)[:5]
-                for feature, importance in sorted_features:
-                    report_content += f"- {feature}: {importance:.4f}\n"
+                try:
+                    # Handle case where importance values might be nested dicts
+                    valid_features = [(k, v) for k, v in feature_importance.items() if isinstance(v, (int, float))]
+                    if valid_features:
+                        sorted_features = sorted(valid_features, key=lambda x: abs(x[1]), reverse=True)[:5]
+                        for feature, importance in sorted_features:
+                            report_content += f"- {feature}: {importance:.4f}\n"
+                    else:
+                        report_content += "- Feature importance analysis available in full report\n"
+                except Exception as e:
+                    report_content += f"- Feature importance: See full model details\n"
         
         report_content += f"""
 ## Next Steps
