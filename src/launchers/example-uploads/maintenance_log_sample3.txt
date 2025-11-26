@@ -1,0 +1,66 @@
+MAINTENANCE LOG - DIESEL HYDROTREATING UNIT (HDT-2)
+Reporting Period: January 15-21, 2024
+
+01/15/2024 - Routine Inspection
+Technician: Tom Baker
+Work Order: WO-2024-0089
+Description: Weekly inspection of pump P-203 (hydrogen circulation). Checked bearing temperature, vibration levels, and seal condition. All parameters normal. No leaks detected.
+Status: COMPLETE - No issues
+Next Action: Continue routine monitoring
+
+01/16/2024 - Preventive Maintenance
+Technician: Lisa Wang, Sarah Mitchell  
+Work Order: WO-2024-0091
+Description: Replaced filter cartridges in hydrogen purification system F-301. Old cartridges showed normal wear after 6 months service. Pressure drop improved from 2.1 bar to 0.3 bar.
+Status: COMPLETE - Performance restored
+Parts Used: 6x High-purity hydrogen filters (Part# HPF-301-B)
+
+01/17/2024 - Alarm Investigation
+Technician: Mike Johnson
+Work Order: WO-2024-0093  
+Description: Investigated high temperature alarm on reactor bed R-301B. Found thermocouple TC-301-B reading 15°C high. Calibration drift confirmed. Replaced faulty thermocouple.
+Status: COMPLETE - Alarm cleared
+Root Cause: Thermocouple degradation due to normal aging
+
+01/18/2024 - Catalyst Sampling
+Technician: Dr. Elena Vasquez (Process Engineering)
+Work Order: WO-2024-0094
+Description: Collected catalyst samples from reactor R-301A for activity analysis. Visual inspection shows good physical condition. Lab analysis pending.
+Status: IN PROGRESS - Awaiting lab results
+Expected Completion: 01/22/2024
+
+01/19/2024 - Emergency Repair
+Technician: Emergency Response Team
+Work Order: WO-2024-0095-URGENT
+Description: URGENT - Steam leak discovered on heat exchanger E-302 tube bundle. Unit emergency shutdown initiated. Leak isolated by closing manual valve HV-302-B.
+Status: COMPLETE - Temporary repair applied
+Action Required: Schedule major tube bundle replacement during next turnaround
+
+01/20/2024 - Compressor Maintenance  
+Technician: Rotating Equipment Specialist - James Park
+Work Order: WO-2024-0096
+Description: Scheduled maintenance on hydrogen recycle compressor K-201. Oil change, filter replacement, and vibration analysis completed. Compressor performance excellent.
+Status: COMPLETE - Equipment ready for service
+Oil Used: 450 liters Turbine Oil ISO 68
+
+01/21/2024 - Control Valve Service
+Technician: Instrument Technician - Maria Santos
+Work Order: WO-2024-0097
+Description: Control valve PV-301 (pressure control) showing poor response. Replaced pneumatic actuator diaphragm and recalibrated positioner. Valve response time improved from 8 sec to 2 sec.
+Status: COMPLETE - Performance restored to specification
+
+EQUIPMENT RELIABILITY SUMMARY:
+- Total Work Orders: 7
+- Emergency Repairs: 1
+- Preventive Maintenance: 4  
+- Routine Inspections: 2
+- Equipment Availability: 97.2%
+
+RECOMMENDATIONS:
+1. Schedule E-302 tube bundle replacement during Q2 turnaround
+2. Implement thermocouple replacement program (quarterly basis)  
+3. Continue excellent preventive maintenance compliance
+4. Monitor catalyst activity results for R-301A
+
+Maintenance Supervisor: Robert Chen
+Report Date: January 21, 2024

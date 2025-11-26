@@ -1,0 +1,31 @@
+# FUEL SAMPLE IMAGE METADATA
+# This file represents a diesel fuel sample photograph
+# In production, this would be a .jpg or .png image file
+
+Image: fuel_sample_batch_Q2024-0156.jpg
+Timestamp: 2024-01-20 14:30:25
+Location: Quality Control Lab - Sample Station 2
+Batch ID: Q2024-0156
+
+Visual Characteristics:
+- Color: Clear, light amber
+- Clarity: Excellent transparency  
+- Foam: Minimal foam present
+- Particulates: None visible
+- Water contamination: None detected
+
+Camera Settings:
+- Resolution: 1920x1080
+- Lighting: Standard lab fluorescent
+- Background: White reference card
+- Distance: 30cm from sample
+
+Image Analysis Results (simulated):
+- Average brightness: 145 (0-255 scale)
+- Color variance: 12.3
+- Edge density: 0.25
+- Contrast score: 0.72
+- Blur metric: 1.2
+- Estimated quality score: 92.1
+
+Notes: High-quality diesel sample with excellent visual characteristics. Suitable for release.

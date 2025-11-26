@@ -1,0 +1,105 @@
+FUEL QUALITY INSPECTION REPORT - BATCH Q2024-0156
+
+Date: January 20, 2024
+Inspector: Sarah Chen, Quality Control Supervisor
+Batch Size: 85,000 gallons
+Production Unit: HDT-2
+
+VISUAL INSPECTION:
+Color: Clear, light amber - PASS
+Clarity: No visible particulates or water - PASS  
+Foam: Minimal foam formation during agitation - PASS
+
+LABORATORY ANALYSIS:
+Cetane Number: 52.3 (Min 40) - PASS
+Sulfur Content: 8.7 ppm (Max 15) - PASS
+Viscosity at 40°C: 2.6 cSt (1.9-4.1) - PASS
+Density at 15°C: 0.838 g/cm³ (0.82-0.845) - PASS
+Flash Point: 68°C (Min 52) - PASS
+Cloud Point: -12°C (Max -10 winter grade) - PASS
+Aromatic Content: 18.2% (Max 35) - PASS
+
+ADDITIONAL TESTS:
+Lubricity HFRR: 420 microns (Max 460) - PASS
+Cold Filter Plugging Point: -15°C - PASS
+Oxidation Stability: 22 g/m³ (Max 25) - PASS
+
+OVERALL ASSESSMENT: APPROVED FOR RELEASE
+Quality Score: 94.2/100
+Certification: Meets ASTM D975 Grade No. 2-D specifications
+
+NOTES:
+Excellent batch quality. All parameters well within specification limits. Recommend this processing condition as standard for winter grade diesel production.
+
+----
+
+FUEL QUALITY INSPECTION REPORT - BATCH Q2024-0157
+
+Date: January 20, 2024  
+Inspector: Mike Rodriguez, Quality Technician
+Batch Size: 92,000 gallons
+Production Unit: CDU-3
+
+VISUAL INSPECTION:
+Color: Acceptable amber - PASS
+Clarity: Slight haze detected - INVESTIGATE
+Foam: Normal foam characteristics - PASS
+
+LABORATORY ANALYSIS:
+Cetane Number: 49.8 (Min 40) - PASS
+Sulfur Content: 13.2 ppm (Max 15) - PASS  
+Viscosity at 40°C: 3.1 cSt (1.9-4.1) - PASS
+Density at 15°C: 0.843 g/cm³ (0.82-0.845) - PASS
+Flash Point: 65°C (Min 52) - PASS
+Cloud Point: -8°C (Max -10 winter grade) - MARGINAL
+Aromatic Content: 22.1% (Max 35) - PASS
+
+ADDITIONAL TESTS:
+Lubricity HFRR: 440 microns (Max 460) - PASS
+Cold Filter Plugging Point: -11°C - PASS
+Oxidation Stability: 24 g/m³ (Max 25) - PASS
+
+OVERALL ASSESSMENT: CONDITIONAL APPROVAL
+Quality Score: 87.5/100
+Certification: Meets minimum ASTM D975 specifications
+
+NOTES:
+Cloud point slightly above target for winter grade. Recommend process adjustment for future batches. Haze investigation required before final release.
+
+----
+
+FUEL QUALITY INSPECTION REPORT - BATCH Q2024-0158
+
+Date: January 21, 2024
+Inspector: Dr. Jennifer Park, QC Manager  
+Batch Size: 78,000 gallons
+Production Unit: HDT-1
+
+CRITICAL QUALITY ISSUE DETECTED!
+
+VISUAL INSPECTION:
+Color: Dark amber, unusual - FAIL
+Clarity: Significant particulate matter present - FAIL
+Foam: Excessive foaming - FAIL
+
+LABORATORY ANALYSIS:
+Cetane Number: 45.2 (Min 40) - PASS
+Sulfur Content: 19.8 ppm (Max 15) - FAIL
+Viscosity at 40°C: 4.3 cSt (1.9-4.1) - FAIL
+Density at 15°C: 0.849 g/cm³ (0.82-0.845) - FAIL
+Flash Point: 59°C (Min 52) - PASS
+Cloud Point: -5°C (Max -10 winter grade) - FAIL
+Aromatic Content: 28.7% (Max 35) - PASS
+
+OVERALL ASSESSMENT: REJECTED - DO NOT RELEASE
+Quality Score: 62.3/100
+Action Required: Reprocess required
+
+IMMEDIATE ACTIONS TAKEN:
+1. Batch isolated in Tank T-205
+2. Production manager notified
+3. Investigation team assembled
+4. Root cause analysis initiated
+
+PRELIMINARY FINDINGS:
+Catalyst deactivation suspected in HDT-1. Recommend immediate unit inspection and catalyst testing.
