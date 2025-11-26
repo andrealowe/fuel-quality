@@ -619,7 +619,7 @@ Examples:
                        help='Path to uploaded data file')
     
     parser.add_argument('--data_quality_check',
-                       action='store_true',
+                       type=lambda x: x.lower() == 'true',
                        default=True,
                        help='Enable automated data quality checks')
     

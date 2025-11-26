@@ -31,23 +31,109 @@ pip install mlflow>=2.0.0
 
 ### 1. Create New Launcher
 
-Navigate to **Deployments > Launchers > New Launcher** in Domino and configure:
+Navigate to **Deployments > Launchers > New Launcher** in Domino, select 'Swith to JSON edit mode' and paste the following:
+```json
+{
+  "name" : "AutoML Fuel Quality Predictor",
+  "description" : "Self-service AutoML training for fuel quality prediction:\n      - Numerical Data: CSV files with sensor/process data\n      - Text Data*: Operation logs and quality reports  \n      - Image Data: Equipment photos and fuel sample images\n      - Multi-Modal: Combination of data types",
+  "command" : "python src/launchers/automl_fuel_quality_launcher.py --data_source ${data_source} --prediction_targets ${prediction_targets} --training_intensity ${training_intensity} --business_priority ${business_priority} --data_file ${data_file} --data_quality_check ${data_quality_check}",
+  "valuePassType" : "CommandLineSubstitutionPass",
+  "parameters" : [ {
+    "name" : "data_source",
+    "shouldQuoteValue" : true,
+    "parameterType" : "Select",
+    "defaultValue" : "",
+    "description" : "What type of data will you be training on?",
+    "allowedValues" : [ {
+      "value" : "process_sensors"
+    }, {
+      "value" : "operation_logs"
+    }, {
+      "value" : "equipment_photos"
+    }, {
+      "value" : "multi_modal"
+    } ]
+  }, {
+    "name" : "prediction_targets",
+    "shouldQuoteValue" : true,
+    "parameterType" : "MultiSelect",
+    "defaultValue" : "",
+    "description" : "Select the fuel quality parameters you want to predict",
+    "allowedValues" : [ {
+      "value" : "fuel_quality_score"
+    }, {
+      "value" : "cetane_number"
+    }, {
+      "value" : "sulfur_content"
+    }, {
+      "value" : "equipment_health"
+    }, {
+      "value" : "process_efficiency"
+    } ]
+  }, {
+    "name" : "training_intensity",
+    "shouldQuoteValue" : true,
+    "parameterType" : "Select",
+    "defaultValue" : "",
+    "description" : "How much time should be spent training models?",
+    "allowedValues" : [ {
+      "value" : "quick_demo"
+    }, {
+      "value" : "standard_training"
+    }, {
+      "value" : "production_quality"
+    } ]
+  }, {
+    "name" : "business_priority",
+    "shouldQuoteValue" : true,
+    "parameterType" : "Select",
+    "defaultValue" : "",
+    "description" : "What's most important for your use case?",
+    "allowedValues" : [ {
+      "value" : "accuracy"
+    }, {
+      "value" : "speed"
+    }, {
+      "value" : "interpretability"
+    } ]
+  }, {
+    "name" : "data_file",
+    "shouldQuoteValue" : true,
+    "parameterType" : "File",
+    "defaultValue" : "",
+    "description" : "Upload your data file (CSV, TXT, or image formats)",
+    "allowedValues" : [ ]
+  }, {
+    "name" : "data_quality_check",
+    "shouldQuoteValue" : true,
+    "parameterType" : "Checkbox",
+    "defaultValue" : true,
+    "description" : "Automatically detect and report data quality issues",
+    "allowedValues" : [ ]
+  } ],
+  "environmentId" : "690e1a9c8a0ee66d0ee2369f",
+  "capacityType" : null,
+  "hardwareTierId" : "medium-k8s",
+  "externalVolumeMountIds" : null,
+  "netAppVolumeIds" : null
+}
+```
+
+Or configure manually:
 
 **Basic Information:**
 - **Name**: `AutoML Fuel Quality Predictor`
-- **Description**: `Self-service AutoML training for fuel quality prediction - designed for oil & gas domain experts`
-- **Category**: `Model Training`
-
+- **Description**:
+  ```
+    Self-service AutoML training for fuel quality prediction:
+      - Numerical Data: CSV files with sensor/process data
+      - Text Data*: Operation logs and quality reports  
+      - Image Data: Equipment photos and fuel sample images
+      - Multi-Modal: Combination of data types
+  ```
 **Command Configuration:**
-```bash
-python /mnt/code/src/launchers/automl_fuel_quality_launcher.py \
-  --data_source ${data_source} \
-  --prediction_targets ${prediction_targets} \
-  --training_intensity ${training_intensity} \
-  --business_priority ${business_priority} \
-  --data_file ${data_file} \
-  --data_quality_check ${data_quality_check} \
-  --notification_email ${notification_email}
+```
+python src/launchers/automl_fuel_quality_launcher.py --data_source ${data_source} --prediction_targets ${prediction_targets} --training_intensity ${training_intensity} --business_priority ${business_priority} --data_file ${data_file} --data_quality_check ${data_quality_check} --notification_email ${notification_email}
 ```
 
 ### 2. Parameter Configuration
@@ -58,18 +144,11 @@ Add the following parameters to your launcher:
 ```json
 {
   "name": "data_source",
-  "displayName": "Data Type",
   "description": "What type of data will you be training on?",
   "type": "select",
   "required": true,
   "defaultValue": "process_sensors",
-  "options": [
-    {"value": "process_sensors", "label": "Process Sensors (CSV Data)"},
-    {"value": "operation_logs", "label": "Operation Logs (Text Data)"},
-    {"value": "equipment_photos", "label": "Equipment Photos (Images)"},
-    {"value": "multi_modal", "label": "Combined Data Types"}
-  ],
-  "tooltip": "Choose based on the primary type of data you want to analyze"
+  "options": ["process_sensors","operation_logs","equipment_photos", "multi_modal", "label"]
 }
 ```
 
@@ -82,14 +161,7 @@ Add the following parameters to your launcher:
   "type": "multiselect",
   "required": true,
   "defaultValue": ["fuel_quality_score"],
-  "options": [
-    {"value": "fuel_quality_score", "label": "Overall Fuel Quality Score"},
-    {"value": "cetane_number", "label": "Cetane Number"},
-    {"value": "sulfur_content", "label": "Sulfur Content (ppm)"},
-    {"value": "equipment_health", "label": "Equipment Health Score"},
-    {"value": "process_efficiency", "label": "Process Efficiency"}
-  ],
-  "tooltip": "You can select multiple targets - the system will train separate models for each"
+  "options": ["fuel_quality_score", "cetane_number", "sulfur_content", "equipment_health", "process_efficiency"]
 }
 ```
 
@@ -102,12 +174,7 @@ Add the following parameters to your launcher:
   "type": "select", 
   "required": true,
   "defaultValue": "standard_training",
-  "options": [
-    {"value": "quick_demo", "label": "Quick Demo (5 minutes)"},
-    {"value": "standard_training", "label": "Standard Training (15 minutes)"},
-    {"value": "production_quality", "label": "Production Quality (1 hour)"}
-  ],
-  "tooltip": "Longer training usually produces better models but takes more time"
+  "options": ["quick_demo", "standard_training","production_quality"]
 }
 ```
 
@@ -120,12 +187,7 @@ Add the following parameters to your launcher:
   "type": "select",
   "required": true,
   "defaultValue": "accuracy",
-  "options": [
-    {"value": "accuracy", "label": "Best Predictions (Accuracy)"},
-    {"value": "speed", "label": "Fast Results (Speed)"},
-    {"value": "interpretability", "label": "Explainable Models"}
-  ],
-  "tooltip": "This determines which types of models will be prioritized"
+  "options": ["accuracy",  "speed", "interpretability"]
 }
 ```
 
@@ -137,9 +199,7 @@ Add the following parameters to your launcher:
   "description": "Upload your data file (CSV, TXT, or image formats)",
   "type": "file",
   "required": false,
-  "acceptedFileTypes": [".csv", ".txt", ".log", ".jpg", ".png", ".jpeg"],
-  "maxFileSizeMB": 100,
-  "tooltip": "If no file is provided, synthetic demo data will be generated"
+  "acceptedFileTypes": [".csv", ".txt", ".log", ".jpg", ".png", ".jpeg"]
 }
 ```
 
@@ -151,8 +211,7 @@ Add the following parameters to your launcher:
   "description": "Automatically detect and report data quality issues",
   "type": "checkbox",
   "required": false,
-  "defaultValue": true,
-  "tooltip": "Recommended - helps identify data problems before training"
+  "defaultValue": true
 }
 ```
 
@@ -164,8 +223,7 @@ Add the following parameters to your launcher:
   "description": "Email address to notify when training completes",
   "type": "text",
   "required": false,
-  "pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
-  "tooltip": "Leave blank if you don't want email notifications"
+  "pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"
 }
 ```
 
