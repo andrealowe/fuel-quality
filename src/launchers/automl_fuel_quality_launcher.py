@@ -556,51 +556,109 @@ class AutoMLFuelQualityLauncher:
     def _generate_training_report(self, results, df):
         """Generate comprehensive training report"""
         report_path = self.reports_dir / 'automl_training_report.md'
-        
+
+        # Format data types for display
+        dtype_counts = df.dtypes.value_counts().to_dict()
+        dtype_display = {str(k): v for k, v in dtype_counts.items()}
+
         report_content = f"""# AutoML Fuel Quality Prediction Report
 
 Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 ## Training Configuration
-- **Data Source**: {self.args.data_source} 
-- **Training Intensity**: {self.args.training_intensity}
-- **Business Priority**: {self.args.business_priority}
-- **Data Quality Check**: {'Enabled' if self.args.data_quality_check else 'Disabled'}
-- **Target Selection**: Automatic based on data source
+| Parameter | Value |
+|-----------|-------|
+| Data Source | {self.args.data_source} |
+| Training Intensity | {self.args.training_intensity} |
+| Business Priority | {self.args.business_priority} |
+| Data Quality Check | {'Enabled' if self.args.data_quality_check else 'Disabled'} |
+| Target Selection | Automatic based on data source |
 
 ## Data Summary
-- **Total Samples**: {len(df)}
-- **Total Features**: {len(df.columns)}
-- **Data Types**: {df.dtypes.value_counts().to_dict()}
+| Metric | Value |
+|--------|-------|
+| Total Samples | {len(df)} |
+| Total Features | {len(df.columns)} |
+| Numeric Features | {len(df.select_dtypes(include=[np.number]).columns)} |
+| Categorical Features | {len(df.select_dtypes(include=['object']).columns)} |
 
 ## Model Results
 """
-        
+
         for target, result in results.items():
+            # Extract key performance metrics
+            perf = result['performance']
+            r2_score = perf.get('r2', 'N/A')
+            rmse = abs(perf.get('root_mean_squared_error', 0))
+            mae = abs(perf.get('mean_absolute_error', 0))
+            pearson = perf.get('pearsonr', 'N/A')
+
+            # Format R² as percentage
+            r2_display = f"{r2_score:.1%}" if isinstance(r2_score, (int, float)) else r2_score
+            pearson_display = f"{pearson:.4f}" if isinstance(pearson, (int, float)) else pearson
+
             report_content += f"""
 ### {target.replace('_', ' ').title()}
-- **Performance**: {result['performance']}
-- **Training Time**: {result['training_time']} seconds
-- **AutoGluon Preset**: {result['preset']}
-- **Training Samples**: {result['data_samples']}
 
-#### Top Features:
+#### Performance Metrics
+| Metric | Value | Interpretation |
+|--------|-------|----------------|
+| R² Score | {r2_display} | {'Excellent' if r2_score > 0.8 else 'Good' if r2_score > 0.6 else 'Fair' if r2_score > 0.4 else 'Needs Improvement'} |
+| RMSE | {rmse:.4f} | Lower is better |
+| MAE | {mae:.4f} | Average prediction error |
+| Pearson Correlation | {pearson_display} | {'Strong' if abs(pearson) > 0.7 else 'Moderate' if abs(pearson) > 0.5 else 'Weak'} |
+
+#### Training Details
+| Detail | Value |
+|--------|-------|
+| Training Time Budget | {result['training_time']} seconds |
+| AutoGluon Preset | {result['preset']} |
+| Training Samples | {result['data_samples']} |
+
+#### Top Features by Importance
 """
-            # Add top 5 features
+            # Add top 5 features - handle nested dict structure from AutoGluon
             feature_importance = result['feature_importance']
             if isinstance(feature_importance, dict):
                 try:
-                    # Handle case where importance values might be nested dicts
-                    valid_features = [(k, v) for k, v in feature_importance.items() if isinstance(v, (int, float))]
-                    if valid_features:
-                        sorted_features = sorted(valid_features, key=lambda x: abs(x[1]), reverse=True)[:5]
-                        for feature, importance in sorted_features:
-                            report_content += f"- {feature}: {importance:.4f}\n"
+                    # AutoGluon returns nested dict with 'importance' key containing the actual values
+                    if 'importance' in feature_importance:
+                        importance_dict = feature_importance['importance']
+                        sorted_features = sorted(importance_dict.items(), key=lambda x: abs(x[1]), reverse=True)[:5]
+
+                        report_content += "| Rank | Feature | Importance Score |\n"
+                        report_content += "|------|---------|------------------|\n"
+                        for rank, (feature, importance) in enumerate(sorted_features, 1):
+                            report_content += f"| {rank} | {feature} | {importance:.4f} |\n"
                     else:
-                        report_content += "- Feature importance analysis available in full report\n"
+                        # Fallback: try direct dict access
+                        valid_features = [(k, v) for k, v in feature_importance.items() if isinstance(v, (int, float))]
+                        if valid_features:
+                            sorted_features = sorted(valid_features, key=lambda x: abs(x[1]), reverse=True)[:5]
+                            report_content += "| Rank | Feature | Importance Score |\n"
+                            report_content += "|------|---------|------------------|\n"
+                            for rank, (feature, importance) in enumerate(sorted_features, 1):
+                                report_content += f"| {rank} | {feature} | {importance:.4f} |\n"
+                        else:
+                            report_content += "Feature importance analysis available in training_results.json\n"
                 except Exception as e:
-                    report_content += f"- Feature importance: See full model details\n"
-        
+                    report_content += f"Feature importance: See training_results.json for details\n"
+
+            report_content += "\n"
+
+        report_content += f"""
+---
+
+## Summary
+
+### Model Quality Assessment
+"""
+        # Add overall summary
+        for target, result in results.items():
+            r2 = result['performance'].get('r2', 0)
+            quality = 'Production Ready' if r2 > 0.8 else 'Good for Testing' if r2 > 0.6 else 'Needs Improvement'
+            report_content += f"- **{target.replace('_', ' ').title()}**: {quality} (R² = {r2:.1%})\n"
+
         report_content += f"""
 ## Next Steps
 1. Review model performance metrics above
@@ -609,14 +667,19 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 4. Set up monitoring for model drift
 
 ## Files Generated
-- **Models**: {self.models_dir}
-- **Reports**: {self.reports_dir}
-- **Results**: {self.output_dir}
+| Type | Location |
+|------|----------|
+| Models | `{self.models_dir}` |
+| Reports | `{self.reports_dir}` |
+| Full Results | `{self.output_dir}` |
+
+---
+*Report generated by AutoML Fuel Quality Predictor*
 """
-        
+
         with open(report_path, 'w') as f:
             f.write(report_content)
-        
+
         logger.info(f"Training report saved to: {report_path}")
 
 def main():
