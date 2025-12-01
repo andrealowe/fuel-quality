@@ -74,6 +74,17 @@ Results saved to `/mnt/artifacts/launcher_results/run_YYYYMMDD_HHMMSS/`:
 
 **Auto-cleanup**: Only the latest 3 runs are kept (~1.5GB max storage).
 
+## Experiment Tracking
+
+All runs are logged to **Domino Experiments** under the experiment name `Launcher-runs`.
+
+**Logged data:**
+- Parameters: data_source, training_intensity, business_priority, sample counts
+- Metrics: R², RMSE, MAE, Pearson correlation
+- Artifacts: Training report, results JSON, data quality report
+
+**View experiments:** Go to **Experiments** in Domino and select `Launcher-runs` to compare runs.
+
 ## Requirements
 
 - Python 3.8+

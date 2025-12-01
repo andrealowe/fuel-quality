@@ -24,6 +24,9 @@ import json
 import warnings
 warnings.filterwarnings('ignore')
 
+# MLflow for experiment tracking
+import mlflow
+
 # Add project paths
 sys.path.insert(0, '/mnt/code')
 from scripts.data_config import get_data_paths
@@ -31,6 +34,9 @@ from scripts.data_config import get_data_paths
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+# MLflow experiment name for all launcher runs
+MLFLOW_EXPERIMENT_NAME = "Launcher-runs"
 
 class AutoMLFuelQualityLauncher:
     """AutoML launcher for fuel quality prediction with multi-modal support"""
@@ -440,94 +446,158 @@ class AutoMLFuelQualityLauncher:
         return priority_mapping.get(self.args.business_priority, 'medium_quality')
     
     def run_automl_training(self):
-        """Main training pipeline"""
+        """Main training pipeline with MLflow experiment tracking"""
+        # Set up MLflow experiment
+        mlflow.set_experiment(MLFLOW_EXPERIMENT_NAME)
+
+        # Create a descriptive run name
+        run_name = f"{self.args.data_source}_{self.args.training_intensity}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
         try:
-            logger.info("Starting AutoML Fuel Quality Prediction")
-            
-            # Load and prepare data
-            df = self._load_and_prepare_data()
-            
-            # Determine target columns
-            target_columns = self._determine_target_columns(df)
-            
-            if not target_columns:
-                raise ValueError("No valid target columns found in the data")
-            
-            # Data quality check
-            if self.args.data_quality_check:
-                df = self._perform_data_quality_checks(df)
-            
-            # Initialize AutoGluon
-            from autogluon.tabular import TabularPredictor
-            
-            results = {}
-            
-            # Train model for each target
-            for target_col in target_columns:
-                logger.info(f"Training model for target: {target_col}")
-                
-                # Prepare data for this target
-                train_df = df.dropna(subset=[target_col]).copy()
-                
-                if len(train_df) < 50:
-                    logger.warning(f"Insufficient data for {target_col} (only {len(train_df)} samples)")
-                    continue
-                
-                # Split data
-                train_size = int(0.8 * len(train_df))
-                train_data = train_df.iloc[:train_size]
-                test_data = train_df.iloc[train_size:]
-                
-                # Configure AutoGluon
-                model_path = self.models_dir / f'autogluon_{target_col}'
-                time_budget = self._get_time_budget()
-                preset = self._get_autogluon_preset()
-                
-                # Train model
-                predictor = TabularPredictor(
-                    label=target_col,
-                    path=str(model_path),
-                    eval_metric='root_mean_squared_error' if df[target_col].dtype in ['int64', 'float64'] else 'accuracy'
-                ).fit(
-                    train_data=train_data,
-                    time_limit=time_budget,
-                    presets=preset,
-                    verbosity=2
-                )
-                
-                # Evaluate model
-                test_performance = predictor.evaluate(test_data)
-                
-                # Feature importance
-                feature_importance = predictor.feature_importance(train_data)
-                
-                # Store results
-                results[target_col] = {
-                    'model_path': str(model_path),
-                    'performance': test_performance,
-                    'feature_importance': feature_importance.to_dict(),
-                    'training_time': time_budget,
-                    'preset': preset,
-                    'data_samples': len(train_data)
-                }
-                
-                logger.info(f"Model for {target_col} trained successfully")
-                logger.info(f"Performance: {test_performance}")
-            
-            # Generate report
-            self._generate_training_report(results, df)
-            
-            # Save results summary
-            with open(self.reports_dir / 'training_results.json', 'w') as f:
-                json.dump(results, f, indent=2, default=str)
-            
-            logger.info(f"AutoML training completed successfully!")
-            logger.info(f"Results saved to: {self.output_dir}")
-            
-            return results
-            
+            with mlflow.start_run(run_name=run_name) as run:
+                logger.info(f"Starting AutoML Fuel Quality Prediction (MLflow run: {run.info.run_id})")
+
+                # Log launcher parameters
+                mlflow.log_param("data_source", self.args.data_source)
+                mlflow.log_param("training_intensity", self.args.training_intensity)
+                mlflow.log_param("business_priority", self.args.business_priority)
+                mlflow.log_param("data_quality_check", self.args.data_quality_check)
+                mlflow.log_param("data_file", self.args.data_file or "synthetic_data")
+
+                # Load and prepare data
+                df = self._load_and_prepare_data()
+
+                # Log data info
+                mlflow.log_param("total_samples", len(df))
+                mlflow.log_param("total_features", len(df.columns))
+
+                # Log input data sample (first 5 rows) as artifact
+                input_sample_path = self.reports_dir / 'input_sample.csv'
+                df.head(5).to_csv(input_sample_path, index=False)
+                mlflow.log_artifact(str(input_sample_path), artifact_path="inputs")
+                logger.info("Logged input data sample (5 rows) to MLflow")
+
+                # Determine target columns
+                target_columns = self._determine_target_columns(df)
+                mlflow.log_param("target_columns", ",".join(target_columns))
+
+                if not target_columns:
+                    raise ValueError("No valid target columns found in the data")
+
+                # Data quality check
+                if self.args.data_quality_check:
+                    df = self._perform_data_quality_checks(df)
+
+                # Initialize AutoGluon
+                from autogluon.tabular import TabularPredictor
+
+                results = {}
+
+                # Train model for each target
+                for target_col in target_columns:
+                    logger.info(f"Training model for target: {target_col}")
+
+                    # Prepare data for this target
+                    train_df = df.dropna(subset=[target_col]).copy()
+
+                    if len(train_df) < 50:
+                        logger.warning(f"Insufficient data for {target_col} (only {len(train_df)} samples)")
+                        continue
+
+                    # Split data
+                    train_size = int(0.8 * len(train_df))
+                    train_data = train_df.iloc[:train_size]
+                    test_data = train_df.iloc[train_size:]
+
+                    # Configure AutoGluon
+                    model_path = self.models_dir / f'autogluon_{target_col}'
+                    time_budget = self._get_time_budget()
+                    preset = self._get_autogluon_preset()
+
+                    # Log training config for this target
+                    mlflow.log_param(f"{target_col}_time_budget", time_budget)
+                    mlflow.log_param(f"{target_col}_preset", preset)
+                    mlflow.log_param(f"{target_col}_train_samples", len(train_data))
+                    mlflow.log_param(f"{target_col}_test_samples", len(test_data))
+
+                    # Train model
+                    predictor = TabularPredictor(
+                        label=target_col,
+                        path=str(model_path),
+                        eval_metric='root_mean_squared_error' if df[target_col].dtype in ['int64', 'float64'] else 'accuracy'
+                    ).fit(
+                        train_data=train_data,
+                        time_limit=time_budget,
+                        presets=preset,
+                        verbosity=2
+                    )
+
+                    # Evaluate model
+                    test_performance = predictor.evaluate(test_data)
+
+                    # Log performance metrics
+                    for metric_name, metric_value in test_performance.items():
+                        # Make metric values positive for easier interpretation
+                        log_value = abs(metric_value) if isinstance(metric_value, (int, float)) else metric_value
+                        mlflow.log_metric(f"{target_col}_{metric_name}", log_value)
+
+                    # Feature importance
+                    feature_importance = predictor.feature_importance(train_data)
+
+                    # Store results
+                    results[target_col] = {
+                        'model_path': str(model_path),
+                        'performance': test_performance,
+                        'feature_importance': feature_importance.to_dict(),
+                        'training_time': time_budget,
+                        'preset': preset,
+                        'data_samples': len(train_data)
+                    }
+
+                    logger.info(f"Model for {target_col} trained successfully")
+                    logger.info(f"Performance: {test_performance}")
+
+                # Generate report
+                self._generate_training_report(results, df)
+
+                # Save results summary
+                results_path = self.reports_dir / 'training_results.json'
+                with open(results_path, 'w') as f:
+                    json.dump(results, f, indent=2, default=str)
+
+                # Log artifacts to MLflow
+                report_path = self.reports_dir / 'automl_training_report.md'
+                if report_path.exists():
+                    mlflow.log_artifact(str(report_path), artifact_path="reports")
+                mlflow.log_artifact(str(results_path), artifact_path="reports")
+
+                # Log data quality report if it exists
+                quality_report_path = self.reports_dir / 'data_quality_report.json'
+                if quality_report_path.exists():
+                    mlflow.log_artifact(str(quality_report_path), artifact_path="reports")
+
+                # Log summary metrics for easy comparison
+                if results:
+                    first_target = list(results.keys())[0]
+                    perf = results[first_target]['performance']
+                    mlflow.log_metric("r2_score", perf.get('r2', 0))
+                    mlflow.log_metric("rmse", abs(perf.get('root_mean_squared_error', 0)))
+                    mlflow.log_metric("mae", abs(perf.get('mean_absolute_error', 0)))
+
+                logger.info(f"AutoML training completed successfully!")
+                logger.info(f"Results saved to: {self.output_dir}")
+                logger.info(f"MLflow run ID: {run.info.run_id}")
+                logger.info(f"View in Domino Experiments: {MLFLOW_EXPERIMENT_NAME}")
+
+                return results
+
         except Exception as e:
             logger.error(f"AutoML training failed: {str(e)}")
+            # Log error to MLflow if run is active
+            try:
+                mlflow.log_param("error", str(e)[:250])  # Truncate long errors
+            except:
+                pass
             raise
     
     def _perform_data_quality_checks(self, df):
