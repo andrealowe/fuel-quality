@@ -50,54 +50,33 @@ class AutoMLFuelQualityLauncher:
         self._setup_directories()
         
     def _setup_directories(self):
-        """Create necessary output directories and clean up old results"""
-        # Auto-cleanup old results to prevent storage bloat
-        self._cleanup_old_launcher_results()
-        
-        self.output_dir = self.paths['artifacts_path'] / 'launcher_results' / f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        """Create output directories organized by data source type.
+
+        Each data source gets one folder that is overwritten on each run:
+        /mnt/artifacts/launcher_results/
+        ├── process_sensors/
+        ├── operation_logs/
+        ├── equipment_photos/
+        └── multi_modal/
+        """
+        import shutil
+
+        # Use data source as folder name (overwrites previous run for this data type)
+        self.output_dir = self.paths['artifacts_path'] / 'launcher_results' / self.args.data_source
+
+        # Clear existing folder to overwrite previous run
+        if self.output_dir.exists():
+            shutil.rmtree(self.output_dir)
+            logger.info(f"Cleared previous {self.args.data_source} results")
+
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        
+
         self.models_dir = self.output_dir / 'models'
-        self.reports_dir = self.output_dir / 'reports'  
+        self.reports_dir = self.output_dir / 'reports'
         self.visualizations_dir = self.output_dir / 'visualizations'
-        
+
         for dir_path in [self.models_dir, self.reports_dir, self.visualizations_dir]:
             dir_path.mkdir(parents=True, exist_ok=True)
-    
-    def _cleanup_old_launcher_results(self):
-        """Clean up old launcher results to keep only the latest 3 runs"""
-        launcher_results_dir = self.paths['artifacts_path'] / 'launcher_results'
-        
-        if not launcher_results_dir.exists():
-            return
-        
-        # Get all run directories, sorted by creation time (newest first)
-        run_dirs = []
-        for run_dir in launcher_results_dir.glob('run_*'):
-            if run_dir.is_dir():
-                run_dirs.append((run_dir, run_dir.stat().st_ctime))
-        
-        # Sort by creation time (newest first) 
-        run_dirs.sort(key=lambda x: x[1], reverse=True)
-        
-        # Keep only the latest 3 runs, delete the rest
-        max_runs_to_keep = 3
-        if len(run_dirs) >= max_runs_to_keep:
-            runs_to_delete = run_dirs[max_runs_to_keep:]
-            
-            logger.info(f"Cleaning up {len(runs_to_delete)} old launcher runs to save storage")
-            
-            for run_dir, _ in runs_to_delete:
-                try:
-                    import shutil
-                    shutil.rmtree(run_dir)
-                    logger.info(f"  ✓ Deleted old run: {run_dir.name}")
-                except Exception as e:
-                    logger.warning(f"  ✗ Could not delete {run_dir.name}: {e}")
-        
-        # Log current storage status
-        remaining_runs = len(run_dirs) - len(runs_to_delete) if len(run_dirs) >= max_runs_to_keep else len(run_dirs)
-        logger.info(f"Launcher storage: {remaining_runs + 1} runs will be kept (including current run)")
             
     def _load_and_prepare_data(self):
         """Load and prepare data based on input mode"""

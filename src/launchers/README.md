@@ -61,18 +61,24 @@ Located in `example-uploads/`:
 
 ## Output
 
-Results saved to `/mnt/artifacts/launcher_results/run_YYYYMMDD_HHMMSS/`:
+Results saved to `/mnt/artifacts/launcher_results/{data_source}/`:
 
 ```
-├── models/                    # Trained AutoGluon models
-├── reports/
-│   ├── automl_training_report.md   # Performance summary
-│   ├── training_results.json       # Detailed metrics
-│   └── data_quality_report.json    # Data quality analysis
-└── visualizations/            # Charts and plots
+/mnt/artifacts/launcher_results/
+├── process_sensors/           # Overwritten each run
+├── operation_logs/
+├── equipment_photos/
+└── multi_modal/
+    ├── models/                # Trained AutoGluon models
+    ├── reports/
+    │   ├── automl_training_report.md
+    │   ├── training_results.json
+    │   ├── input_sample.csv
+    │   └── data_quality_report.json
+    └── visualizations/
 ```
 
-**Auto-cleanup**: Only the latest 3 runs are kept (~1.5GB max storage).
+**Storage**: Each data type has one folder that is overwritten on each run (max 4 folders total).
 
 ## Experiment Tracking
 
