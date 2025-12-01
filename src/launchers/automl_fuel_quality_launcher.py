@@ -40,13 +40,14 @@ MLFLOW_EXPERIMENT_NAME = "Launcher-runs"
 
 class AutoMLFuelQualityLauncher:
     """AutoML launcher for fuel quality prediction with multi-modal support"""
-    
+
     def __init__(self, args):
         self.args = args
         self.paths = get_data_paths('Diesel-IQ')
-        
+
         # Initialize AutoGluon (lazy import for performance)
         self.predictor = None
+        self.use_multimodal = False  # Set to True when actual images are detected
         self._setup_directories()
         
     def _setup_directories(self):
@@ -151,23 +152,104 @@ class AutoMLFuelQualityLauncher:
         return df
     
     def _prepare_image_data(self):
-        """Prepare image data for AutoGluon (simplified approach)"""
-        # Note: Full image support requires AutoGluon MultiModal
-        # For this demo, we'll extract basic image metadata as features
-        
+        """Prepare image data for AutoGluon MultiModal.
+
+        Supports two input modes:
+        1. Folder of images: Upload a folder path containing images
+        2. CSV with image paths: CSV file with 'image' column containing paths and a target column
+
+        If no data provided, generates synthetic metadata for demo.
+        """
         if self.args.data_file and os.path.exists(self.args.data_file):
-            # In a real implementation, you would:
-            # 1. Load images using PIL/OpenCV
-            # 2. Extract features (color histograms, texture, etc.)
-            # 3. Use AutoGluon MultiModal for proper image handling
-            
-            # For demo, create synthetic image metadata
-            logger.info("Image mode selected - generating synthetic image metadata")
-            df = self._generate_synthetic_image_metadata()
+            data_path = Path(self.args.data_file)
+
+            # Check if it's a directory of images
+            if data_path.is_dir():
+                logger.info(f"Loading images from directory: {data_path}")
+                df = self._load_images_from_directory(data_path)
+                self.use_multimodal = True
+            # Check if it's a CSV with image paths
+            elif data_path.suffix.lower() == '.csv':
+                df = pd.read_csv(data_path)
+                # Check if it has an 'image' column with paths
+                if 'image' in df.columns or 'image_path' in df.columns:
+                    img_col = 'image' if 'image' in df.columns else 'image_path'
+                    logger.info(f"Loaded CSV with image paths in '{img_col}' column")
+                    # Rename to standard 'image' column for MultiModal
+                    if img_col != 'image':
+                        df = df.rename(columns={img_col: 'image'})
+                    self.use_multimodal = True
+                else:
+                    # It's a metadata CSV (no actual images)
+                    logger.info("Loaded CSV with image metadata (no image paths)")
+                    self.use_multimodal = False
+            else:
+                logger.info("Unsupported file format, generating synthetic data")
+                df = self._generate_synthetic_image_metadata()
+                self.use_multimodal = False
         else:
-            logger.info("No image file provided, generating synthetic image metadata")
+            logger.info("No image data provided, generating synthetic image metadata")
             df = self._generate_synthetic_image_metadata()
-            
+            self.use_multimodal = False
+
+        return df
+
+    def _load_images_from_directory(self, image_dir: Path):
+        """Load images from a directory and create a DataFrame for MultiModal training.
+
+        Expects directory structure:
+        image_dir/
+        ├── good/        # Images with quality_score ~80-100
+        ├── acceptable/  # Images with quality_score ~50-79
+        ├── poor/        # Images with quality_score ~0-49
+        OR
+        image_dir/
+        ├── image1.jpg
+        ├── image2.png
+        └── ...          # All images (random quality scores assigned)
+        """
+        image_extensions = {'.jpg', '.jpeg', '.png', '.bmp', '.gif', '.tiff'}
+        data = []
+
+        # Check for class subdirectories
+        subdirs = [d for d in image_dir.iterdir() if d.is_dir()]
+        class_dirs = {d.name.lower(): d for d in subdirs if d.name.lower() in ['good', 'acceptable', 'poor', 'defect', 'ok', 'normal', 'anomaly']}
+
+        if class_dirs:
+            # Use subdirectory names as quality indicators
+            quality_mapping = {
+                'good': (80, 100), 'ok': (80, 100), 'normal': (80, 100),
+                'acceptable': (50, 79),
+                'poor': (0, 49), 'defect': (0, 49), 'anomaly': (0, 49)
+            }
+
+            for class_name, class_dir in class_dirs.items():
+                quality_range = quality_mapping.get(class_name, (40, 60))
+                for img_path in class_dir.iterdir():
+                    if img_path.suffix.lower() in image_extensions:
+                        quality_score = np.random.uniform(quality_range[0], quality_range[1])
+                        data.append({
+                            'image': str(img_path.absolute()),
+                            'class': class_name,
+                            'image_quality_score': round(quality_score, 2)
+                        })
+            logger.info(f"Loaded {len(data)} images from {len(class_dirs)} class directories")
+        else:
+            # Flat directory - assign random quality scores
+            for img_path in image_dir.iterdir():
+                if img_path.suffix.lower() in image_extensions:
+                    quality_score = np.random.uniform(30, 95)
+                    data.append({
+                        'image': str(img_path.absolute()),
+                        'image_quality_score': round(quality_score, 2)
+                    })
+            logger.info(f"Loaded {len(data)} images from flat directory")
+
+        if not data:
+            raise ValueError(f"No images found in {image_dir}. Supported formats: {image_extensions}")
+
+        df = pd.DataFrame(data)
+        logger.info(f"Created image dataset: {df.shape}")
         return df
     
     def _prepare_multimodal_data(self):
@@ -419,8 +501,17 @@ class AutoMLFuelQualityLauncher:
         """Get AutoGluon preset based on business priority"""
         priority_mapping = {
             'accuracy': 'best_quality',
-            'speed': 'medium_quality_faster_train', 
+            'speed': 'medium_quality_faster_train',
             'interpretability': 'interpretable'
+        }
+        return priority_mapping.get(self.args.business_priority, 'medium_quality')
+
+    def _get_multimodal_preset(self):
+        """Get MultiModal preset based on business priority"""
+        priority_mapping = {
+            'accuracy': 'best_quality',
+            'speed': 'medium_quality',
+            'interpretability': 'medium_quality'  # MultiModal doesn't have interpretable preset
         }
         return priority_mapping.get(self.args.business_priority, 'medium_quality')
     
@@ -463,12 +554,12 @@ class AutoMLFuelQualityLauncher:
                 if not target_columns:
                     raise ValueError("No valid target columns found in the data")
 
-                # Data quality check
-                if self.args.data_quality_check:
+                # Data quality check (skip for multimodal image data)
+                if self.args.data_quality_check and not self.use_multimodal:
                     df = self._perform_data_quality_checks(df)
 
-                # Initialize AutoGluon
-                from autogluon.tabular import TabularPredictor
+                # Log whether using MultiModal
+                mlflow.log_param("use_multimodal", self.use_multimodal)
 
                 results = {}
 
@@ -479,8 +570,9 @@ class AutoMLFuelQualityLauncher:
                     # Prepare data for this target
                     train_df = df.dropna(subset=[target_col]).copy()
 
-                    if len(train_df) < 50:
-                        logger.warning(f"Insufficient data for {target_col} (only {len(train_df)} samples)")
+                    min_samples = 20 if self.use_multimodal else 50  # Lower threshold for images
+                    if len(train_df) < min_samples:
+                        logger.warning(f"Insufficient data for {target_col} (only {len(train_df)} samples, need {min_samples}+)")
                         continue
 
                     # Split data
@@ -499,20 +591,42 @@ class AutoMLFuelQualityLauncher:
                     mlflow.log_param(f"{target_col}_train_samples", len(train_data))
                     mlflow.log_param(f"{target_col}_test_samples", len(test_data))
 
-                    # Train model
-                    predictor = TabularPredictor(
-                        label=target_col,
-                        path=str(model_path),
-                        eval_metric='root_mean_squared_error' if df[target_col].dtype in ['int64', 'float64'] else 'accuracy'
-                    ).fit(
-                        train_data=train_data,
-                        time_limit=time_budget,
-                        presets=preset,
-                        verbosity=2
-                    )
+                    # Choose predictor based on data type
+                    if self.use_multimodal:
+                        # Use MultiModalPredictor for actual images
+                        from autogluon.multimodal import MultiModalPredictor
 
-                    # Evaluate model
-                    test_performance = predictor.evaluate(test_data)
+                        logger.info("Using MultiModalPredictor for image data")
+                        predictor = MultiModalPredictor(
+                            label=target_col,
+                            path=str(model_path),
+                            problem_type='regression' if df[target_col].dtype in ['int64', 'float64'] else 'classification'
+                        )
+                        predictor.fit(
+                            train_data=train_data,
+                            time_limit=time_budget,
+                            presets=self._get_multimodal_preset(),
+                        )
+
+                        # Evaluate model
+                        test_performance = predictor.evaluate(test_data)
+                    else:
+                        # Use TabularPredictor for tabular data
+                        from autogluon.tabular import TabularPredictor
+
+                        predictor = TabularPredictor(
+                            label=target_col,
+                            path=str(model_path),
+                            eval_metric='root_mean_squared_error' if df[target_col].dtype in ['int64', 'float64'] else 'accuracy'
+                        ).fit(
+                            train_data=train_data,
+                            time_limit=time_budget,
+                            presets=preset,
+                            verbosity=2
+                        )
+
+                        # Evaluate model
+                        test_performance = predictor.evaluate(test_data)
 
                     # Log performance metrics
                     for metric_name, metric_value in test_performance.items():
@@ -520,17 +634,22 @@ class AutoMLFuelQualityLauncher:
                         log_value = abs(metric_value) if isinstance(metric_value, (int, float)) else metric_value
                         mlflow.log_metric(f"{target_col}_{metric_name}", log_value)
 
-                    # Feature importance
-                    feature_importance = predictor.feature_importance(train_data)
+                    # Feature importance (not available for MultiModal image models)
+                    if self.use_multimodal:
+                        feature_importance_dict = {'note': 'Feature importance not available for image models'}
+                    else:
+                        feature_importance = predictor.feature_importance(train_data)
+                        feature_importance_dict = feature_importance.to_dict()
 
                     # Store results
                     results[target_col] = {
                         'model_path': str(model_path),
                         'performance': test_performance,
-                        'feature_importance': feature_importance.to_dict(),
+                        'feature_importance': feature_importance_dict,
                         'training_time': time_budget,
-                        'preset': preset,
-                        'data_samples': len(train_data)
+                        'preset': preset if not self.use_multimodal else self._get_multimodal_preset(),
+                        'data_samples': len(train_data),
+                        'model_type': 'MultiModal' if self.use_multimodal else 'Tabular'
                     }
 
                     logger.info(f"Model for {target_col} trained successfully")
@@ -643,8 +762,22 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
             pearson = perf.get('pearsonr', 'N/A')
 
             # Format R² as percentage
-            r2_display = f"{r2_score:.1%}" if isinstance(r2_score, (int, float)) else r2_score
-            pearson_display = f"{pearson:.4f}" if isinstance(pearson, (int, float)) else pearson
+            r2_display = f"{r2_score:.1%}" if isinstance(r2_score, (int, float)) else 'N/A'
+            pearson_display = f"{pearson:.4f}" if isinstance(pearson, (int, float)) else 'N/A'
+
+            # Determine interpretation strings safely
+            if isinstance(r2_score, (int, float)):
+                r2_interp = 'Excellent' if r2_score > 0.8 else 'Good' if r2_score > 0.6 else 'Fair' if r2_score > 0.4 else 'Needs Improvement'
+            else:
+                r2_interp = 'N/A (image model)'
+
+            if isinstance(pearson, (int, float)):
+                pearson_interp = 'Strong' if abs(pearson) > 0.7 else 'Moderate' if abs(pearson) > 0.5 else 'Weak'
+            else:
+                pearson_interp = 'N/A'
+
+            # Get model type
+            model_type = result.get('model_type', 'Tabular')
 
             report_content += f"""
 ### {target.replace('_', ' ').title()}
@@ -652,10 +785,11 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 #### Performance Metrics
 | Metric | Value | Interpretation |
 |--------|-------|----------------|
-| R² Score | {r2_display} | {'Excellent' if r2_score > 0.8 else 'Good' if r2_score > 0.6 else 'Fair' if r2_score > 0.4 else 'Needs Improvement'} |
+| Model Type | {model_type} | {'Deep Learning Vision Model' if model_type == 'MultiModal' else 'AutoML Ensemble'} |
+| R² Score | {r2_display} | {r2_interp} |
 | RMSE | {rmse:.4f} | Lower is better |
 | MAE | {mae:.4f} | Average prediction error |
-| Pearson Correlation | {pearson_display} | {'Strong' if abs(pearson) > 0.7 else 'Moderate' if abs(pearson) > 0.5 else 'Weak'} |
+| Pearson Correlation | {pearson_display} | {pearson_interp} |
 
 #### Training Details
 | Detail | Value |
@@ -704,9 +838,14 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 """
         # Add overall summary
         for target, result in results.items():
-            r2 = result['performance'].get('r2', 0)
-            quality = 'Production Ready' if r2 > 0.8 else 'Good for Testing' if r2 > 0.6 else 'Needs Improvement'
-            report_content += f"- **{target.replace('_', ' ').title()}**: {quality} (R² = {r2:.1%})\n"
+            r2 = result['performance'].get('r2', 'N/A')
+            model_type = result.get('model_type', 'Tabular')
+            if isinstance(r2, (int, float)):
+                quality = 'Production Ready' if r2 > 0.8 else 'Good for Testing' if r2 > 0.6 else 'Needs Improvement'
+                report_content += f"- **{target.replace('_', ' ').title()}**: {quality} (R² = {r2:.1%})\n"
+            else:
+                rmse = abs(result['performance'].get('root_mean_squared_error', 0))
+                report_content += f"- **{target.replace('_', ' ').title()}**: {model_type} Model (RMSE = {rmse:.2f})\n"
 
         report_content += f"""
 ## Next Steps

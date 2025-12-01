@@ -43,8 +43,29 @@ Update `environmentId` and `hardwareTierId` for your Domino instance.
 |-------------|--------------|---------------------|----------|
 | `process_sensors` | CSV with sensor columns | `fuel_quality_score` | Real-time quality monitoring |
 | `operation_logs` | Text file (entries separated by `\n\n`) | `estimated_quality_score` | Log-based quality analysis |
-| `equipment_photos` | CSV with image metadata | `image_quality_score` | Visual inspection scoring |
+| `equipment_photos` | Image folder OR CSV with image paths | `image_quality_score` | Visual inspection scoring |
 | `multi_modal` | CSV with mixed features | `fuel_quality_score` | Combined data analysis |
+
+### Image Support (equipment_photos)
+
+The launcher uses **AutoGluon MultiModal** for actual image classification/regression:
+
+**Option 1: Folder of images** (recommended)
+```
+sample_images/
+├── good/           # Images labeled as good quality (score 80-100)
+├── acceptable/     # Images labeled as acceptable (score 50-79)
+└── poor/           # Images labeled as poor quality (score 0-49)
+```
+
+**Option 2: CSV with image paths**
+```csv
+image,image_quality_score
+/path/to/image1.jpg,85.5
+/path/to/image2.jpg,42.0
+```
+
+Supported formats: `.jpg`, `.jpeg`, `.png`, `.bmp`, `.gif`, `.tiff`
 
 ## Example Files
 
@@ -54,10 +75,11 @@ Located in `example-uploads/`:
 |------|-------------|---------|
 | `process_sensors_example.csv` | process_sensors | 500 |
 | `operation_logs_example.txt` | operation_logs | 250 |
-| `equipment_photos_example.csv` | equipment_photos | 200 |
+| `equipment_photos_example.csv` | equipment_photos | 200 (metadata) |
+| `sample_images/` | equipment_photos | 30 (actual images) |
 | `multi_modal_example.csv` | multi_modal | 150 |
 
-**Minimum requirement**: 100+ samples for reliable model training.
+**Minimum samples**: 100+ for tabular data, 20+ for images.
 
 ## Output
 
@@ -94,8 +116,10 @@ All runs are logged to **Domino Experiments** under the experiment name `Launche
 ## Requirements
 
 - Python 3.8+
-- AutoGluon (`pip install autogluon.tabular>=0.8.0`)
+- AutoGluon Tabular (`pip install autogluon.tabular>=1.0`)
+- AutoGluon MultiModal (`pip install autogluon.multimodal>=1.0`) - for image support
 - Medium compute tier recommended (4+ CPU, 16GB+ RAM)
+- GPU recommended for image training
 
 ## Troubleshooting
 
