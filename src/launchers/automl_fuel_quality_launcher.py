@@ -195,61 +195,51 @@ class AutoMLFuelQualityLauncher:
         return df
 
     def _load_images_from_directory(self, image_dir: Path):
-        """Load images from a directory and create a DataFrame for MultiModal training.
+        """Load images from a directory and create a DataFrame for MultiModal classification.
 
         Expects directory structure:
         image_dir/
-        ├── good/        # Images with quality_score ~80-100
-        ├── acceptable/  # Images with quality_score ~50-79
-        ├── poor/        # Images with quality_score ~0-49
+        ├── good/        # Images of good condition equipment
+        ├── poor/        # Images of poor condition/defective equipment
         OR
         image_dir/
-        ├── image1.jpg
-        ├── image2.png
-        └── ...          # All images (random quality scores assigned)
+        ├── normal/      # Normal equipment
+        ├── anomaly/     # Anomalous/defective equipment
+
+        The folder name becomes the class label for classification.
         """
         image_extensions = {'.jpg', '.jpeg', '.png', '.bmp', '.gif', '.tiff'}
         data = []
 
         # Check for class subdirectories
         subdirs = [d for d in image_dir.iterdir() if d.is_dir()]
-        class_dirs = {d.name.lower(): d for d in subdirs if d.name.lower() in ['good', 'acceptable', 'poor', 'defect', 'ok', 'normal', 'anomaly']}
 
-        if class_dirs:
-            # Use subdirectory names as quality indicators
-            quality_mapping = {
-                'good': (80, 100), 'ok': (80, 100), 'normal': (80, 100),
-                'acceptable': (50, 79),
-                'poor': (0, 49), 'defect': (0, 49), 'anomaly': (0, 49)
-            }
-
-            for class_name, class_dir in class_dirs.items():
-                quality_range = quality_mapping.get(class_name, (40, 60))
+        if subdirs:
+            # Use subdirectory names as class labels
+            for class_dir in subdirs:
+                class_name = class_dir.name.lower()
                 for img_path in class_dir.iterdir():
                     if img_path.suffix.lower() in image_extensions:
-                        quality_score = np.random.uniform(quality_range[0], quality_range[1])
                         data.append({
                             'image': str(img_path.absolute()),
-                            'class': class_name,
-                            'image_quality_score': round(quality_score, 2)
+                            'equipment_condition': class_name
                         })
-            logger.info(f"Loaded {len(data)} images from {len(class_dirs)} class directories")
+            logger.info(f"Loaded {len(data)} images from {len(subdirs)} class directories: {[d.name for d in subdirs]}")
         else:
-            # Flat directory - assign random quality scores
-            for img_path in image_dir.iterdir():
-                if img_path.suffix.lower() in image_extensions:
-                    quality_score = np.random.uniform(30, 95)
-                    data.append({
-                        'image': str(img_path.absolute()),
-                        'image_quality_score': round(quality_score, 2)
-                    })
-            logger.info(f"Loaded {len(data)} images from flat directory")
+            # Flat directory - can't do classification without labels
+            raise ValueError(
+                f"No class subdirectories found in {image_dir}. "
+                "Please organize images into folders by class, e.g.:\n"
+                "  images/good/     - images of good condition equipment\n"
+                "  images/poor/     - images of poor/defective equipment"
+            )
 
         if not data:
             raise ValueError(f"No images found in {image_dir}. Supported formats: {image_extensions}")
 
         df = pd.DataFrame(data)
-        logger.info(f"Created image dataset: {df.shape}")
+        logger.info(f"Created image classification dataset: {df.shape}")
+        logger.info(f"Class distribution:\n{df['equipment_condition'].value_counts()}")
         return df
     
     def _prepare_multimodal_data(self):
@@ -439,9 +429,10 @@ class AutoMLFuelQualityLauncher:
                 'process_efficiency', 'efficiency', 'performance'                 # Process metrics
             ],
             'equipment_photos': [
-                'image_quality_score', 'visual_quality', 'equipment_condition',  # Image-derived
-                'equipment_health', 'health_score', 'condition',                  # Equipment status
-                'maintenance_score', 'reliability_score'                          # Maintenance metrics
+                'equipment_condition',  # Classification label (good/poor/etc)
+                'image_quality_score', 'visual_quality',  # Image-derived scores
+                'equipment_health', 'health_score', 'condition',  # Equipment status
+                'maintenance_score', 'reliability_score'  # Maintenance metrics
             ],
             'multi_modal': [
                 'fuel_quality_score', 'quality_score', 'overall_quality',        # Primary
@@ -575,10 +566,18 @@ class AutoMLFuelQualityLauncher:
                         logger.warning(f"Insufficient data for {target_col} (only {len(train_df)} samples, need {min_samples}+)")
                         continue
 
-                    # Split data
-                    train_size = int(0.8 * len(train_df))
-                    train_data = train_df.iloc[:train_size]
-                    test_data = train_df.iloc[train_size:]
+                    # Split data - use stratified split for classification
+                    is_classification = train_df[target_col].dtype == 'object'
+                    if is_classification:
+                        from sklearn.model_selection import train_test_split
+                        train_data, test_data = train_test_split(
+                            train_df, test_size=0.2, stratify=train_df[target_col], random_state=42
+                        )
+                        logger.info(f"Stratified split - Train: {train_data[target_col].value_counts().to_dict()}, Test: {test_data[target_col].value_counts().to_dict()}")
+                    else:
+                        train_size = int(0.8 * len(train_df))
+                        train_data = train_df.iloc[:train_size]
+                        test_data = train_df.iloc[train_size:]
 
                     # Configure AutoGluon
                     model_path = self.models_dir / f'autogluon_{target_col}'
@@ -608,8 +607,26 @@ class AutoMLFuelQualityLauncher:
                             presets=self._get_multimodal_preset(),
                         )
 
-                        # Evaluate model
-                        test_performance = predictor.evaluate(test_data)
+                        # Evaluate model - use accuracy for classification
+                        try:
+                            if is_classification:
+                                # For classification, compute accuracy manually to avoid ROC AUC issues
+                                predictions = predictor.predict(test_data)
+                                accuracy = (predictions == test_data[target_col]).mean()
+                                test_performance = {'accuracy': accuracy}
+                                logger.info(f"Classification accuracy: {accuracy:.2%}")
+                            else:
+                                test_performance = predictor.evaluate(test_data)
+                        except Exception as eval_error:
+                            logger.warning(f"Evaluation error: {eval_error}. Computing accuracy instead.")
+                            predictions = predictor.predict(test_data)
+                            if is_classification:
+                                accuracy = (predictions == test_data[target_col]).mean()
+                                test_performance = {'accuracy': accuracy}
+                            else:
+                                from sklearn.metrics import mean_squared_error
+                                rmse = mean_squared_error(test_data[target_col], predictions, squared=False)
+                                test_performance = {'root_mean_squared_error': -rmse}
                     else:
                         # Use TabularPredictor for tabular data
                         from autogluon.tabular import TabularPredictor
@@ -718,9 +735,74 @@ class AutoMLFuelQualityLauncher:
         # Basic cleaning
         df = df.drop_duplicates()
         logger.info(f"Removed {quality_report['duplicate_rows']} duplicate rows")
-        
+
         return df
-    
+
+    def _generate_image_samples_section(self, df):
+        """Generate markdown section with sample images from the training data."""
+        import shutil
+
+        section = """
+## Sample Images
+
+Below are sample images from the training dataset, organized by class:
+
+"""
+        # Create images folder in reports directory
+        images_dir = self.reports_dir / 'images'
+        images_dir.mkdir(exist_ok=True)
+
+        # Check for classification target
+        target_col = 'equipment_condition'
+        if target_col not in df.columns:
+            # Fallback to numeric score if available
+            if 'image_quality_score' in df.columns:
+                target_col = 'image_quality_score'
+            else:
+                return section + "*No target column found*\n"
+
+        # For classification, show samples from each class
+        if df[target_col].dtype == 'object':
+            # Classification - show samples per class
+            classes = df[target_col].unique()
+            sample_idx = 0
+
+            for class_name in sorted(classes):
+                class_df = df[df[target_col] == class_name]
+                n_samples = min(3, len(class_df))  # Up to 3 per class
+
+                section += f"### Class: {class_name.title()}\n\n"
+
+                for _, row in class_df.head(n_samples).iterrows():
+                    img_path = Path(row['image'])
+                    if img_path.exists():
+                        sample_idx += 1
+                        dest_path = images_dir / f"sample_{sample_idx}_{class_name}{img_path.suffix}"
+                        shutil.copy(img_path, dest_path)
+                        section += f"![{class_name}](images/{dest_path.name})\n"
+
+                section += "\n"
+
+            logger.info(f"Added {sample_idx} sample images to report ({len(classes)} classes)")
+        else:
+            # Regression - show by score range
+            df_sorted = df.sort_values(target_col, ascending=False)
+            n_samples = min(6, len(df))
+            samples = df_sorted.head(n_samples)
+
+            for idx, (_, row) in enumerate(samples.iterrows()):
+                img_path = Path(row['image'])
+                if img_path.exists():
+                    dest_path = images_dir / f"sample_{idx+1}{img_path.suffix}"
+                    shutil.copy(img_path, dest_path)
+                    score = row.get(target_col, 'N/A')
+                    section += f"**Score: {score:.1f}**\n"
+                    section += f"![Sample {idx+1}](images/{dest_path.name})\n\n"
+
+            logger.info(f"Added {len(samples)} sample images to report")
+
+        return section
+
     def _generate_training_report(self, results, df):
         """Generate comprehensive training report"""
         report_path = self.reports_dir / 'automl_training_report.md'
@@ -749,37 +831,71 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 | Total Features | {len(df.columns)} |
 | Numeric Features | {len(df.select_dtypes(include=[np.number]).columns)} |
 | Categorical Features | {len(df.select_dtypes(include=['object']).columns)} |
+"""
 
+        # Add sample images section if using MultiModal with images
+        if self.use_multimodal and 'image' in df.columns:
+            report_content += self._generate_image_samples_section(df)
+
+        report_content += """
 ## Model Results
 """
 
         for target, result in results.items():
             # Extract key performance metrics
             perf = result['performance']
-            r2_score = perf.get('r2', 'N/A')
-            rmse = abs(perf.get('root_mean_squared_error', 0))
-            mae = abs(perf.get('mean_absolute_error', 0))
-            pearson = perf.get('pearsonr', 'N/A')
-
-            # Format R² as percentage
-            r2_display = f"{r2_score:.1%}" if isinstance(r2_score, (int, float)) else 'N/A'
-            pearson_display = f"{pearson:.4f}" if isinstance(pearson, (int, float)) else 'N/A'
-
-            # Determine interpretation strings safely
-            if isinstance(r2_score, (int, float)):
-                r2_interp = 'Excellent' if r2_score > 0.8 else 'Good' if r2_score > 0.6 else 'Fair' if r2_score > 0.4 else 'Needs Improvement'
-            else:
-                r2_interp = 'N/A (image model)'
-
-            if isinstance(pearson, (int, float)):
-                pearson_interp = 'Strong' if abs(pearson) > 0.7 else 'Moderate' if abs(pearson) > 0.5 else 'Weak'
-            else:
-                pearson_interp = 'N/A'
-
-            # Get model type
             model_type = result.get('model_type', 'Tabular')
 
-            report_content += f"""
+            # Check if this is a classification model (has accuracy metric)
+            is_classification = 'accuracy' in perf
+
+            if is_classification:
+                accuracy = perf.get('accuracy', 0)
+                accuracy_display = f"{accuracy:.1%}"
+                accuracy_interp = 'Excellent' if accuracy > 0.9 else 'Good' if accuracy > 0.8 else 'Fair' if accuracy > 0.6 else 'Needs Improvement'
+
+                report_content += f"""
+### {target.replace('_', ' ').title()}
+
+#### Performance Metrics
+| Metric | Value | Interpretation |
+|--------|-------|----------------|
+| Model Type | {model_type} | {'Deep Learning Vision Model' if model_type == 'MultiModal' else 'AutoML Ensemble'} |
+| Accuracy | {accuracy_display} | {accuracy_interp} |
+| Task | Classification | Predicting class labels |
+
+#### Training Details
+| Detail | Value |
+|--------|-------|
+| Training Time Budget | {result['training_time']} seconds |
+| AutoGluon Preset | {result['preset']} |
+| Training Samples | {result['data_samples']} |
+
+#### Top Features by Importance
+"""
+            else:
+                # Regression metrics
+                r2_score = perf.get('r2', 'N/A')
+                rmse = abs(perf.get('root_mean_squared_error', 0))
+                mae = abs(perf.get('mean_absolute_error', 0))
+                pearson = perf.get('pearsonr', 'N/A')
+
+                # Format R² as percentage
+                r2_display = f"{r2_score:.1%}" if isinstance(r2_score, (int, float)) else 'N/A'
+                pearson_display = f"{pearson:.4f}" if isinstance(pearson, (int, float)) else 'N/A'
+
+                # Determine interpretation strings safely
+                if isinstance(r2_score, (int, float)):
+                    r2_interp = 'Excellent' if r2_score > 0.8 else 'Good' if r2_score > 0.6 else 'Fair' if r2_score > 0.4 else 'Needs Improvement'
+                else:
+                    r2_interp = 'N/A (image model)'
+
+                if isinstance(pearson, (int, float)):
+                    pearson_interp = 'Strong' if abs(pearson) > 0.7 else 'Moderate' if abs(pearson) > 0.5 else 'Weak'
+                else:
+                    pearson_interp = 'N/A'
+
+                report_content += f"""
 ### {target.replace('_', ' ').title()}
 
 #### Performance Metrics
@@ -838,13 +954,22 @@ Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 """
         # Add overall summary
         for target, result in results.items():
-            r2 = result['performance'].get('r2', 'N/A')
+            perf = result['performance']
             model_type = result.get('model_type', 'Tabular')
-            if isinstance(r2, (int, float)):
+
+            if 'accuracy' in perf:
+                # Classification model
+                accuracy = perf.get('accuracy', 0)
+                quality = 'Production Ready' if accuracy > 0.9 else 'Good for Testing' if accuracy > 0.8 else 'Needs Improvement'
+                report_content += f"- **{target.replace('_', ' ').title()}**: {quality} (Accuracy = {accuracy:.1%})\n"
+            elif isinstance(perf.get('r2'), (int, float)):
+                # Regression with R²
+                r2 = perf.get('r2')
                 quality = 'Production Ready' if r2 > 0.8 else 'Good for Testing' if r2 > 0.6 else 'Needs Improvement'
                 report_content += f"- **{target.replace('_', ' ').title()}**: {quality} (R² = {r2:.1%})\n"
             else:
-                rmse = abs(result['performance'].get('root_mean_squared_error', 0))
+                # Fallback to RMSE
+                rmse = abs(perf.get('root_mean_squared_error', 0))
                 report_content += f"- **{target.replace('_', ' ').title()}**: {model_type} Model (RMSE = {rmse:.2f})\n"
 
         report_content += f"""

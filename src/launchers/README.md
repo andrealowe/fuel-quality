@@ -2,6 +2,20 @@
 
 Self-service AutoML for oil & gas domain experts. Train fuel quality prediction models without ML expertise.
 
+## Summary
+
+| What | Details |
+|------|---------|
+| **Purpose** | Train ML models for diesel fuel quality prediction |
+| **Users** | Domain experts (no ML knowledge required) |
+| **Inputs** | Sensor CSV, operation logs, equipment photos, or multi-modal data |
+| **Outputs** | Trained model + performance report + experiment tracking |
+| **Technology** | AutoGluon (Tabular + MultiModal for images) |
+
+**How it works**: Upload data → Select training options → Get trained model + report
+
+---
+
 ## Quick Start
 
 ### 1. Create Domino Launcher
@@ -48,22 +62,24 @@ Update `environmentId` and `hardwareTierId` for your Domino instance.
 
 ### Image Support (equipment_photos)
 
-The launcher uses **AutoGluon MultiModal** for actual image classification/regression:
+The launcher uses **AutoGluon MultiModal** for image **classification**:
 
-**Option 1: Folder of images** (recommended)
+**Folder structure** (required):
 ```
 sample_images/
-├── good/           # Images labeled as good quality (score 80-100)
-├── acceptable/     # Images labeled as acceptable (score 50-79)
-└── poor/           # Images labeled as poor quality (score 0-49)
+├── good/           # Images of good condition equipment
+│   ├── img1.jpg
+│   └── img2.jpg
+└── poor/           # Images of poor/defective equipment
+    ├── img3.jpg
+    └── img4.jpg
 ```
 
-**Option 2: CSV with image paths**
-```csv
-image,image_quality_score
-/path/to/image1.jpg,85.5
-/path/to/image2.jpg,42.0
-```
+The folder names become class labels. The model learns to classify images into these categories.
+
+**What the model predicts**: Equipment condition class (e.g., `good` or `poor`)
+
+**Report includes**: Sample images from each class, classification accuracy
 
 Supported formats: `.jpg`, `.jpeg`, `.png`, `.bmp`, `.gif`, `.tiff`
 
