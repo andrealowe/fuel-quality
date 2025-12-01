@@ -35,8 +35,8 @@ Navigate to **Deployments > Launchers > New Launcher** in Domino, select 'Swith 
 ```json
 {
   "name" : "AutoML Fuel Quality Predictor",
-  "description" : "Self-service AutoML training for fuel quality prediction:\n      - Numerical Data: CSV files with sensor/process data\n      - Text Data*: Operation logs and quality reports  \n      - Image Data: Equipment photos and fuel sample images\n      - Multi-Modal: Combination of data types",
-  "command" : "python src/launchers/automl_fuel_quality_launcher.py --data_source ${data_source} --prediction_targets ${prediction_targets} --training_intensity ${training_intensity} --business_priority ${business_priority} --data_file ${data_file} --data_quality_check ${data_quality_check}",
+  "description" : "Self-service AutoML training for fuel quality prediction:\n      - Numerical Data: CSV files with sensor/process data\n      - Text Data: Operation logs and quality reports  \n      - Image Data: Equipment photos and fuel sample images\n      - Multi-Modal: Combination of data types",
+  "command" : "python src/launchers/automl_fuel_quality_launcher.py --data_source ${data_source} --training_intensity ${training_intensity} --business_priority ${business_priority} --data_file ${data_file} --data_quality_check ${data_quality_check}",
   "valuePassType" : "CommandLineSubstitutionPass",
   "parameters" : [ {
     "name" : "data_source",
@@ -54,30 +54,13 @@ Navigate to **Deployments > Launchers > New Launcher** in Domino, select 'Swith 
       "value" : "multi_modal"
     } ]
   }, {
-    "name" : "prediction_targets",
-    "shouldQuoteValue" : true,
-    "parameterType" : "MultiSelect",
-    "defaultValue" : "",
-    "description" : "Select the fuel quality parameters you want to predict",
-    "allowedValues" : [ {
-      "value" : "fuel_quality_score"
-    }, {
-      "value" : "cetane_number"
-    }, {
-      "value" : "sulfur_content"
-    }, {
-      "value" : "equipment_health"
-    }, {
-      "value" : "process_efficiency"
-    } ]
-  }, {
     "name" : "training_intensity",
     "shouldQuoteValue" : true,
     "parameterType" : "Select",
     "defaultValue" : "",
     "description" : "How much time should be spent training models?",
     "allowedValues" : [ {
-      "value" : "quick_demo"
+      "value" : "quick"
     }, {
       "value" : "standard_training"
     }, {
@@ -148,20 +131,7 @@ Add the following parameters to your launcher:
   "type": "select",
   "required": true,
   "defaultValue": "process_sensors",
-  "options": ["process_sensors","operation_logs","equipment_photos", "multi_modal", "label"]
-}
-```
-
-#### **Prediction Targets** (Required)
-```json
-{
-  "name": "prediction_targets", 
-  "displayName": "What to Predict",
-  "description": "Select the fuel quality parameters you want to predict",
-  "type": "multiselect",
-  "required": true,
-  "defaultValue": ["fuel_quality_score"],
-  "options": ["fuel_quality_score", "cetane_number", "sulfur_content", "equipment_health", "process_efficiency"]
+  "options": ["process_sensors","operation_logs","equipment_photos", "multi_modal"]
 }
 ```
 
@@ -215,35 +185,12 @@ Add the following parameters to your launcher:
 }
 ```
 
-#### **Notification Email** (Optional)
-```json
-{
-  "name": "notification_email",
-  "displayName": "Notification Email",
-  "description": "Email address to notify when training completes",
-  "type": "text",
-  "required": false,
-  "pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"
-}
-```
-
 ### 3. Execution Configuration
-
-**Environment Settings:**
-```json
-{
-  "workingDirectory": "/mnt/code",
-  "environment": {
-    "PYTHONPATH": "/mnt/code",
-    "MLFLOW_TRACKING_URI": "http://localhost:8768"
-  }
-}
-```
 
 **Resource Requirements:**
 ```json
 {
-  "hardwareTier": "Large",
+  "hardwareTier": "Medium",
   "timeoutMinutes": 120,
   "maxConcurrentRuns": 2
 }
@@ -270,7 +217,7 @@ The launcher includes example files for testing in `/mnt/code/src/launchers/exam
 
 *Note: In production, these would be actual image files (.jpg, .png). The text files contain metadata that simulates image analysis results.*
 
-## 🧹 Automatic Storage Management
+## Automatic Storage Management
 
 **The launcher automatically manages storage to prevent disk space issues:**
 
