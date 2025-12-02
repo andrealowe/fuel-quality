@@ -188,7 +188,7 @@ trainer.save_models()
 - Comprehensive error handling
 - Performance monitoring
 
-### MLflow Integration
+### Experimentation
 - Experiment tracking with hierarchical runs
 - Model registry with versioning
 - Artifact management

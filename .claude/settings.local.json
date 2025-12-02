@@ -58,7 +58,13 @@
       "Bash(/mnt/code/src/launchers/DATA_TYPE_OVERVIEW.md )",
       "Bash(/mnt/code/src/launchers/SIMPLIFIED_LAUNCHER_CONFIG.md )",
       "Bash(/mnt/code/src/launchers/PROJECT_STATUS.md )",
-      "Bash(/mnt/code/src/launchers/example-uploads/README.md)"
+      "Bash(/mnt/code/src/launchers/example-uploads/README.md)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:www.mvtec.com)",
+      "Bash(tar:*)",
+      "Bash(for dir in /tmp/metal_nut/test/*/)",
+      "Bash(done)",
+      "Bash(xargs:*)"
     ],
     "deny": [],
     "ask": []
