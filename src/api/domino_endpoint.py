@@ -8,6 +8,13 @@ Usage:
     1. Deploy this file as a Domino Endpoint
     2. Select the 'predict_fuel_quality' function
     3. Call the endpoint with process parameters
+
+Prediction Capture:
+    This endpoint uses Domino's DataCaptureClient to automatically capture
+    all predictions for Model Monitoring. Captured data includes:
+    - Input features (15 refinery process parameters)
+    - Output predictions (8 fuel quality parameters)
+    - Metadata (model version, compliance status, confidence)
 """
 
 import pandas as pd
@@ -22,17 +29,66 @@ from typing import Dict, Any
 sys.path.insert(0, '/mnt/code')
 from scripts.data_config import get_data_paths
 
+# Import Domino Data Capture for prediction monitoring
+try:
+    from domino_data_capture.data_capture_client import DataCaptureClient
+    DATA_CAPTURE_AVAILABLE = True
+except ImportError:
+    DATA_CAPTURE_AVAILABLE = False
+    print("Warning: domino-data-capture not available. Predictions will not be captured for monitoring.")
+
 # Get paths and load models/scalers globally for efficiency
 paths = get_data_paths('Diesel-IQ')
 models = {}
 scalers = {}
 feature_columns = []
+data_capture_client = None
+
+# Define feature and prediction names for data capture
+FEATURE_NAMES = [
+    'crude_api_gravity', 'crude_sulfur_ppm', 'crude_nitrogen_ppm', 'crude_tan',
+    'distillation_temp_top', 'distillation_temp_middle', 'distillation_temp_bottom',
+    'distillation_pressure', 'feed_rate_bpd', 'reflux_ratio',
+    'hydrotreat_temp', 'hydrotreat_pressure', 'hydrogen_ratio',
+    'lhsv', 'catalyst_age_days'
+]
+
+PREDICTION_NAMES = [
+    'cetane_number', 'sulfur_ppm', 'viscosity_cst', 'flash_point_c',
+    'density_gcc', 'cloud_point_c', 'aromatic_content', 'quality_score'
+]
+
+# Metadata fields to capture for monitoring
+METADATA_NAMES = [
+    'model_version', 'framework', 'overall_confidence', 'overall_pass'
+]
+
+
+def _initialize_data_capture():
+    """Initialize the Domino DataCaptureClient for prediction monitoring"""
+    global data_capture_client
+
+    if not DATA_CAPTURE_AVAILABLE:
+        return None
+
+    try:
+        data_capture_client = DataCaptureClient(
+            feature_names=FEATURE_NAMES,
+            predict_names=PREDICTION_NAMES,
+            metadata_names=METADATA_NAMES
+        )
+        print("DataCaptureClient initialized successfully for prediction monitoring")
+        return data_capture_client
+    except Exception as e:
+        print(f"Warning: Failed to initialize DataCaptureClient: {e}")
+        return None
+
 
 # Load models and scalers once when module is imported
 def _load_models():
     """Load trained models and scalers"""
     global models, scalers, feature_columns
-    
+
     try:
         # Load feature columns
         feature_path = paths['models_path'] / 'feature_columns.json'
@@ -41,40 +97,80 @@ def _load_models():
                 feature_columns = json.load(f)
         else:
             # Fallback to actual feature columns from dataset
-            feature_columns = [
-                'crude_api_gravity', 'crude_sulfur_ppm', 'crude_nitrogen_ppm', 'crude_tan',
-                'distillation_temp_top', 'distillation_temp_middle', 'distillation_temp_bottom',
-                'distillation_pressure', 'feed_rate_bpd', 'reflux_ratio',
-                'hydrotreat_temp', 'hydrotreat_pressure', 'hydrogen_ratio',
-                'lhsv', 'catalyst_age_days'
-            ]
-        
+            feature_columns = FEATURE_NAMES.copy()
+
         # Load models and scalers
-        target_columns = [
-            'cetane_number', 'sulfur_ppm', 'viscosity_cst', 'flash_point_c',
-            'density_gcc', 'cloud_point_c', 'aromatic_content', 'quality_score'
-        ]
-        
         models_dir = paths['models_path']
-        
-        for target in target_columns:
+
+        for target in PREDICTION_NAMES:
             model_path = models_dir / f"best_{target}_model.pkl"
             scaler_path = models_dir / f"scaler_{target}.pkl"
-            
+
             if model_path.exists() and scaler_path.exists():
                 with open(model_path, 'rb') as f:
                     models[target] = pickle.load(f)
                 with open(scaler_path, 'rb') as f:
                     scalers[target] = pickle.load(f)
-        
+
         print(f"Loaded {len(models)} models for prediction")
-        
+
     except Exception as e:
         print(f"Error loading models: {e}")
         # Continue with empty models - will return default predictions
 
-# Load models when module is imported
+
+# Initialize models and data capture when module is imported
 _load_models()
+_initialize_data_capture()
+
+
+def _capture_prediction(feature_values: list, predictions: Dict[str, Any],
+                        model_version: str, framework: str,
+                        overall_confidence: float, overall_pass: bool) -> None:
+    """
+    Capture prediction data for Domino Model Monitor.
+
+    This function sends prediction data to Domino's data capture service
+    for drift detection and model quality monitoring.
+
+    Args:
+        feature_values: List of input feature values (must match FEATURE_NAMES order)
+        predictions: Dictionary of prediction outputs
+        model_version: Version string of the model
+        framework: Framework used (multi_automl or empirical)
+        overall_confidence: Overall prediction confidence score
+        overall_pass: Whether the prediction passes ASTM compliance
+    """
+    if not DATA_CAPTURE_AVAILABLE or data_capture_client is None:
+        return
+
+    try:
+        # Convert predictions dict to ordered list matching PREDICTION_NAMES
+        prediction_values = []
+        for pred_name in PREDICTION_NAMES:
+            value = predictions.get(pred_name)
+            # Handle None values - use 0.0 as placeholder
+            prediction_values.append(float(value) if value is not None else 0.0)
+
+        # Prepare metadata values matching METADATA_NAMES order
+        metadata_values = [
+            model_version,
+            framework,
+            str(overall_confidence),
+            str(overall_pass)
+        ]
+
+        # Capture the prediction
+        data_capture_client.capturePrediction(
+            feature_values=feature_values,
+            prediction_values=prediction_values,
+            metadata_values=metadata_values
+        )
+
+    except Exception as e:
+        # Log but don't fail the prediction if capture fails
+        print(f"Warning: Failed to capture prediction for monitoring: {e}")
+
 
 def predict_fuel_quality(crude_api_gravity: float, crude_sulfur_ppm: float, crude_nitrogen_ppm: float, 
                         crude_tan: float, distillation_temp_top: float, distillation_temp_middle: float,
@@ -117,7 +213,7 @@ def predict_fuel_quality(crude_api_gravity: float, crude_sulfur_ppm: float, crud
             - confidence_scores: Prediction confidence for each parameter
     """
     try:
-        # Prepare input vector in the correct order
+        # Prepare input vector in the correct order (must match FEATURE_NAMES)
         input_values = [
             crude_api_gravity, crude_sulfur_ppm, crude_nitrogen_ppm, crude_tan,
             distillation_temp_top, distillation_temp_middle, distillation_temp_bottom,
@@ -125,25 +221,25 @@ def predict_fuel_quality(crude_api_gravity: float, crude_sulfur_ppm: float, crud
             hydrotreat_temp, hydrotreat_pressure, hydrogen_ratio,
             lhsv, catalyst_age_days
         ]
-        
+
         # Make predictions for each quality parameter
         predictions = {}
         confidence_scores = {}
-        
+
         if models:
             # Use loaded models for prediction
             for target in models.keys():
                 try:
                     # Scale input
                     input_scaled = scalers[target].transform([input_values])
-                    
+
                     # Predict
                     pred_value = models[target].predict(input_scaled)[0]
                     predictions[target] = round(float(pred_value), 2)
-                    
+
                     # Simple confidence calculation (could be enhanced with proper uncertainty quantification)
                     confidence_scores[target] = 0.85  # Default confidence
-                    
+
                 except Exception as e:
                     print(f"Failed to predict {target}: {e}")
                     predictions[target] = None
@@ -156,28 +252,42 @@ def predict_fuel_quality(crude_api_gravity: float, crude_sulfur_ppm: float, crud
                 'viscosity_cst': round(2.5 + (crude_api_gravity - 35) * 0.02, 2),
                 'flash_point_c': round(60.0 + (distillation_temp_top - 100) * 0.2, 1),
                 'cloud_point_c': round(-5.0 + (crude_api_gravity - 35) * 0.5, 1),
-                'aromatic_content': round(feedstock_aromatics * 0.8, 1),
+                'aromatic_content': round(25.0, 1),  # Default value
                 'density_gcc': round(0.85 - (crude_api_gravity - 35) * 0.001, 3),
-                'quality_score': round(75.0 + (crude_api_gravity - 35) + (45 - hydrotreating_temp) * 0.1, 1)
+                'quality_score': round(75.0 + (crude_api_gravity - 35), 1)
             }
             confidence_scores = {key: 0.7 for key in predictions.keys()}  # Lower confidence for empirical models
-        
+
         # Check ASTM D975 compliance
         compliance_status = _check_astm_compliance(predictions)
-        
+
         # Calculate overall confidence
         overall_confidence = round(np.mean(list(confidence_scores.values())), 2)
-        
+
+        # Determine model info
+        model_version = '1.0.0'
+        framework = 'multi_automl' if models else 'empirical'
+
+        # Capture prediction for Domino Model Monitor
+        _capture_prediction(
+            feature_values=input_values,
+            predictions=predictions,
+            model_version=model_version,
+            framework=framework,
+            overall_confidence=overall_confidence,
+            overall_pass=compliance_status.get('overall_pass', False)
+        )
+
         # Return comprehensive response
         return {
             'predictions': predictions,
             'compliance_status': compliance_status,
             'confidence_scores': confidence_scores,
             'overall_confidence': overall_confidence,
-            'model_version': '1.0.0',
-            'framework': 'multi_automl' if models else 'empirical'
+            'model_version': model_version,
+            'framework': framework
         }
-        
+
     except Exception as e:
         # Return error response
         return {
