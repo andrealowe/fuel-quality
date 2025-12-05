@@ -55,7 +55,8 @@ FEATURE_NAMES = [
 
 PREDICTION_NAMES = [
     'cetane_number', 'sulfur_ppm', 'viscosity_cst', 'flash_point_c',
-    'density_gcc', 'cloud_point_c', 'aromatic_content', 'quality_score'
+    'density_gcc', 'cloud_point_c', 'aromatic_content', 'quality_score',
+    'pour_point_c'
 ]
 
 # Metadata fields to capture for monitoring
@@ -244,17 +245,27 @@ def predict_fuel_quality(crude_api_gravity: float, crude_sulfur_ppm: float, crud
                     print(f"Failed to predict {target}: {e}")
                     predictions[target] = None
                     confidence_scores[target] = 0.0
+
+            # Derive pour_point_c from cloud_point_c (pour point is typically 5-10°C lower)
+            if 'cloud_point_c' in predictions and predictions['cloud_point_c'] is not None:
+                predictions['pour_point_c'] = round(predictions['cloud_point_c'] - 7.0, 2)
+                confidence_scores['pour_point_c'] = 0.80  # Slightly lower confidence for derived value
+            else:
+                predictions['pour_point_c'] = None
+                confidence_scores['pour_point_c'] = 0.0
         else:
             # Fallback: Use simplified empirical models if trained models aren't available
+            cloud_point = round(-5.0 + (crude_api_gravity - 35) * 0.5, 1)
             predictions = {
                 'cetane_number': round(45.0 + (crude_api_gravity - 35) * 0.3, 1),
                 'sulfur_ppm': max(10.0, round(crude_sulfur_ppm * 0.05, 1)),
                 'viscosity_cst': round(2.5 + (crude_api_gravity - 35) * 0.02, 2),
                 'flash_point_c': round(60.0 + (distillation_temp_top - 100) * 0.2, 1),
-                'cloud_point_c': round(-5.0 + (crude_api_gravity - 35) * 0.5, 1),
+                'cloud_point_c': cloud_point,
                 'aromatic_content': round(25.0, 1),  # Default value
                 'density_gcc': round(0.85 - (crude_api_gravity - 35) * 0.001, 3),
-                'quality_score': round(75.0 + (crude_api_gravity - 35), 1)
+                'quality_score': round(75.0 + (crude_api_gravity - 35), 1),
+                'pour_point_c': round(cloud_point - 7.0, 1)  # Derived from cloud point
             }
             confidence_scores = {key: 0.7 for key in predictions.keys()}  # Lower confidence for empirical models
 
