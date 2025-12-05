@@ -37,7 +37,8 @@ paths = get_data_paths('Diesel-IQ')
 
 # Training set configuration
 TIMESTAMP = datetime.now().strftime("%Y%m%d_%H%M%S")
-DEFAULT_TRAINING_SET_NAME = f"diesel-fuel-quality-training-{TIMESTAMP}"
+# Use v2 suffix to distinguish from old schema with extra columns
+DEFAULT_TRAINING_SET_NAME = f"diesel-fuel-quality-v2-{TIMESTAMP}"
 
 # Column specifications for Model Monitor
 # IMPORTANT: These must match exactly what the endpoint sends via DataCaptureClient
@@ -137,9 +138,9 @@ class DieselTrainingSetManager:
             raise ValueError(f"Missing target columns: {missing_targets}")
 
         # Select only required columns for monitoring (explicit list)
+        # Note: Do NOT include 'data_type' - it's not needed for monitoring and causes schema mismatch
         monitoring_columns = (
-            KEY_COLUMNS + TIMESTAMP_COLUMNS + FEATURE_COLUMNS +
-            TARGET_COLUMNS + ['data_type']
+            KEY_COLUMNS + TIMESTAMP_COLUMNS + FEATURE_COLUMNS + TARGET_COLUMNS
         )
         
         training_data = train_df[monitoring_columns].copy()
@@ -240,13 +241,14 @@ class DieselTrainingSetManager:
         
         try:
             # Create training set version
+            # Note: Do NOT pass exclude_columns - our DataFrame already contains only the columns we want
+            # Passing exclude_columns tells Domino to expect those columns in the DataFrame and exclude them
             print("Creating training set version...")
             training_set_version = TrainingSetClient.create_training_set_version(
                 training_set_name=self.training_set_name,
                 df=training_data,
                 key_columns=KEY_COLUMNS,
                 target_columns=TARGET_COLUMNS,
-                exclude_columns=EXCLUDE_COLUMNS,
                 monitoring_meta=monitoring_meta,
                 meta=meta
             )
