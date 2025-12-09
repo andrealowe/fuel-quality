@@ -62,67 +62,113 @@ class GroundTruthRegistrationManager:
             self.ground_truth_source = "model-monitor-storage"
             self.domino_base_url = "https://se-demo.domino.tech"
             self.domino_api_key = os.environ.get("DOMINO_USER_API_KEY", "")
-        
+
         self.output_dir = paths['artifacts_path'] / 'monitoring'
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        
+
+        # Ground truth tracker file (created by generate_predictions.py)
+        self.tracker_file = paths['artifacts_path'] / 'monitoring' / 'ground_truth_tracker.json'
+
         # Quality parameters for diesel fuel
         self.quality_parameters = [
             "cetane_number", "sulfur_ppm", "viscosity_cst", "flash_point_c",
             "cloud_point_c", "aromatic_content", "density_gcc", "quality_score"
         ]
 
-    def create_ground_truth_config(self) -> Dict[str, Any]:
-        """Create ground truth configuration JSON for diesel fuel quality monitoring"""
-        
-        # Define ground truth variables for each quality parameter
-        variables = []
-        
-        # Add event_id as row identifier
-        variables.append({
-            "name": "event_id",
-            "variableType": "row_identifier",
-            "valueType": "string"
-        })
-        
-        # Add timestamp for time-based monitoring
-        variables.append({
-            "name": "timestamp",
-            "variableType": "timestamp",
-            "valueType": "string"
-        })
-        
-        # Add ground truth for each quality parameter
-        for param in self.quality_parameters:
-            variables.append({
-                "name": f"actual_{param}",
-                "variableType": "ground_truth",
-                "valueType": "continuous",
-                "forPredictionOutput": param
-            })
-        
-        # Create complete configuration
+    def get_latest_ground_truth_from_tracker(self) -> Optional[Dict[str, Any]]:
+        """
+        Get the latest ground truth file info from the tracker.
+
+        Returns:
+            Dict with file info (path, datasource, record_count) or None
+        """
+        if not self.tracker_file.exists():
+            print(f"⚠️  Tracker file not found: {self.tracker_file}")
+            print("   Run generate_predictions.py --with-ground-truth first")
+            return None
+
+        try:
+            with open(self.tracker_file, 'r') as f:
+                tracker = json.load(f)
+
+            files = tracker.get('files', [])
+            if not files:
+                print("⚠️  No ground truth files tracked yet")
+                return None
+
+            # Return the most recent file
+            latest = files[-1]
+            print(f"📄 Found tracked ground truth file:")
+            print(f"   Path: {latest['path']}")
+            print(f"   Records: {latest['record_count']}")
+            print(f"   Uploaded: {latest['uploaded_at']}")
+            return latest
+
+        except (json.JSONDecodeError, KeyError) as e:
+            print(f"❌ Error reading tracker file: {e}")
+            return None
+
+    def create_ground_truth_config(self, file_path: str = None, target_param: str = None) -> Dict[str, Any]:
+        """
+        Create ground truth configuration JSON for diesel fuel quality monitoring.
+
+        The Model Monitor API expects exactly ONE ground truth variable per registration.
+        For multi-output regression models, register the primary output (cetane_number).
+
+        Args:
+            file_path: Optional path to ground truth CSV file. If not provided,
+                      checks tracker for the latest uploaded file.
+            target_param: The target parameter to register ground truth for.
+                         Defaults to 'cetane_number' as the primary metric.
+        """
+        # Generate timestamp for unique dataset name
+        timestamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
+
+        # Get file path from tracker if not provided
+        if not file_path:
+            tracker_info = self.get_latest_ground_truth_from_tracker()
+            if tracker_info:
+                file_path = tracker_info['path']
+            else:
+                # Fallback to default path
+                file_path = f"ground_truth/{self.model_monitor_id}/ground_truth_{datetime.now().strftime('%Y-%m-%d')}.csv"
+                print(f"⚠️  Using default file path: {file_path}")
+
+        # Default to cetane_number as the primary metric for monitoring
+        if not target_param:
+            target_param = "cetane_number"
+
+        # Extract filename for dataset name
+        filename = Path(file_path).stem
+        dataset_name = f"diesel_ground_truth_{self.model_monitor_id}_{filename}_{timestamp}"
+
+        # Create configuration with exactly ONE ground truth variable
+        # Model Monitor API requires exactly one ground truth variable per registration
+        # valueType must be one of: categorical, numerical, string, datetime
+        # The "name" must match the column name in the ground truth CSV file
+        # Column name format: actual_{target_param} (e.g., actual_cetane_number)
+        gt_column_name = f"actual_{target_param}"
         config = {
-            "variables": variables,
+            "variables": [
+                {
+                    "name": gt_column_name,
+                    "variableType": "ground_truth",
+                    "valueType": "numerical",
+                    "forPredictionOutput": target_param
+                }
+            ],
             "datasetDetails": {
-                "name": "diesel_fuel_quality_ground_truth.csv",
+                "name": dataset_name,
                 "datasetType": "file",
                 "datasetConfig": {
-                    "path": "diesel_fuel_quality_ground_truth.csv",
+                    "path": file_path,
                     "fileFormat": "csv"
                 },
                 "datasourceName": self.ground_truth_source,
                 "datasourceType": "s3"
-            },
-            "modelMetadata": {
-                "description": "Laboratory test results for diesel fuel quality parameters",
-                "qualityParameters": self.quality_parameters,
-                "astmStandard": "D975",
-                "dataSource": "laboratory_testing",
-                "uploadFrequency": "daily"
             }
         }
-        
+
         return config
 
     def create_data_source(self, dry_run: bool = False) -> bool:
@@ -172,14 +218,15 @@ class GroundTruthRegistrationManager:
         if dry_run:
             print("🔍 DRY RUN - Would upload sample ground truth file:")
             print("   Filename: sample_ground_truth.csv")
-            print("   Format: event_id, timestamp, actual_cetane_number, actual_sulfur_ppm, ...")
+            print("   Format: event_id, timestamp, cetane_number, sulfur_ppm, ...")
             print("   Purpose: Demonstrate ground truth data format")
             return True
-        
+
         try:
             # Create sample ground truth data
+            # Column names must match prediction output names (no 'actual_' prefix)
             sample_data = [
-                ["event_id", "timestamp"] + [f"actual_{param}" for param in self.quality_parameters],
+                ["event_id", "timestamp"] + self.quality_parameters,
                 [
                     "sample-event-001",
                     "2024-01-15T10:00:00Z",
@@ -215,71 +262,142 @@ class GroundTruthRegistrationManager:
             return False
 
     def register_ground_truth_config(self, config: Dict[str, Any], dry_run: bool = False) -> bool:
-        """Register ground truth configuration with Domino Model Monitor"""
-        
+        """
+        Register ground truth configuration with Domino Model Monitor API v2.
+
+        Includes retry logic for common error scenarios:
+        - Already registered: Returns success
+        - Variable errors: Attempts retry without variables section
+        """
+
+        # Use the correct Model Monitor API v2 endpoint format
+        api_url = f"{self.domino_base_url}/model-monitor/v2/api/model/{self.model_monitor_id}/register-dataset/ground_truth"
+
         if dry_run:
             print("🔍 DRY RUN - Would register ground truth configuration:")
             print(f"   Model Monitor ID: {self.model_monitor_id}")
             print(f"   Data Source: {self.ground_truth_source}")
-            print(f"   Quality Parameters: {len(self.quality_parameters)} parameters")
-            print(f"   API Endpoint: {self.domino_base_url}/api/v0/models/{self.model_monitor_id}/register_ground_truth")
+            print(f"   API Endpoint: {api_url}")
+            print(f"   Ground truth variable: {config['variables'][0]['name']}")
+            print(f"   Maps to: {config['variables'][0]['forPredictionOutput']}")
             return True
-        
+
         if not self.domino_api_key or self.domino_api_key == "missing-api-key":
             print("❌ DOMINO_USER_API_KEY not set - cannot register with API")
             print("   Set environment variable: export DOMINO_USER_API_KEY='your-api-key'")
             return False
-        
-        try:
-            print("📋 Registering ground truth configuration...")
-            print(f"   Model Monitor ID: {self.model_monitor_id}")
-            print(f"   Data Source: {self.ground_truth_source}")
-            
-            # Prepare API request
-            api_url = f"{self.domino_base_url}/api/v0/models/{self.model_monitor_id}/register_ground_truth"
-            
-            headers = {
-                'Content-Type': 'application/json',
-                'Authorization': f'Bearer {self.domino_api_key}'
-            }
-            
-            # Make API request
-            response = requests.post(
-                api_url,
-                json=config,
-                headers=headers,
-                timeout=60
-            )
-            
-            if response.status_code == 200 or response.status_code == 201:
-                print("✅ Ground truth configuration registered successfully!")
-                print(f"   Response: {response.status_code}")
-                
-                # Try to get response details
-                try:
-                    result = response.json()
-                    if 'id' in result:
-                        print(f"   Registration ID: {result['id']}")
-                except:
-                    pass
-                
-                return True
-                
-            else:
+
+        # Use X-Domino-Api-Key header
+        headers = {
+            'Content-Type': 'application/json',
+            'X-Domino-Api-Key': self.domino_api_key
+        }
+
+        print("📋 Registering ground truth configuration...")
+        print(f"   Model Monitor ID: {self.model_monitor_id}")
+        print(f"   Data Source: {self.ground_truth_source}")
+        print(f"   API Endpoint: {api_url}")
+        print()
+        print("📄 Payload being sent:")
+        print(json.dumps(config, indent=2))
+        print()
+
+        # Define payload variations to try (in order of preference)
+        payload_variations = [
+            ("Full config with variables", config),
+            ("DatasetDetails only (no variables)", {"datasetDetails": config["datasetDetails"]})
+        ]
+
+        last_error = None
+
+        for attempt_num, (variation_name, payload) in enumerate(payload_variations, 1):
+            if attempt_num > 1:
+                print(f"🔄 Retry attempt {attempt_num}: Trying {variation_name}...")
+
+            try:
+                response = requests.put(
+                    api_url,
+                    json=payload,
+                    headers=headers,
+                    timeout=60
+                )
+
+                # Success responses
+                if response.status_code in [200, 201, 202]:
+                    print("✅ Ground truth configuration registered successfully!")
+                    print(f"   Status: {response.status_code}")
+                    print(f"   Schema: {variation_name}")
+                    try:
+                        result = response.json()
+                        if 'id' in result:
+                            print(f"   Registration ID: {result['id']}")
+                    except:
+                        pass
+                    return True
+
+                # Already registered - treat as success
+                response_text = response.text.lower()
+                if response.status_code == 409 or any(phrase in response_text for phrase in [
+                    "already registered", "already exists", "already configured"
+                ]):
+                    print("ℹ️  Ground truth already registered/configured for this model")
+                    print(f"   Status: {response.status_code}")
+                    return True
+
+                # Handle 400 errors with retry logic
+                if response.status_code == 400:
+                    error_text = response.text
+                    error_lower = error_text.lower()
+
+                    # Variable-specific errors - try next variation
+                    if any(phrase in error_lower for phrase in [
+                        "not allowed", "invalid variable", "variable", "already configured"
+                    ]):
+                        print(f"⚠️  Schema rejected: {error_text[:200]}")
+                        last_error = error_text
+                        if attempt_num < len(payload_variations):
+                            print("   Will retry with different schema...")
+                            continue
+                        else:
+                            print("   All schema variations failed")
+                            return False
+
+                    # Other 400 errors - don't retry
+                    print(f"❌ Ground truth registration failed: HTTP 400")
+                    print(f"   Error: {error_text[:500]}")
+                    return False
+
+                # Other error status codes
                 print(f"❌ Ground truth registration failed: HTTP {response.status_code}")
                 try:
                     error_detail = response.json()
                     print(f"   Error: {error_detail}")
                 except:
-                    print(f"   Error: {response.text}")
+                    print(f"   Error: {response.text[:500]}")
                 return False
-                
-        except requests.exceptions.RequestException as e:
-            print(f"❌ API request failed: {e}")
-            return False
-        except Exception as e:
-            print(f"❌ Ground truth registration failed: {e}")
-            return False
+
+            except requests.exceptions.Timeout:
+                print("⚠️  API request timed out (60s)")
+                return False
+
+            except requests.exceptions.ConnectionError as e:
+                print(f"⚠️  Connection error: {e}")
+                print(f"   Check network connectivity to {self.domino_base_url}")
+                return False
+
+            except requests.exceptions.RequestException as e:
+                print(f"❌ API request failed: {e}")
+                return False
+
+            except Exception as e:
+                print(f"❌ Ground truth registration failed: {e}")
+                return False
+
+        # If we get here, all attempts failed
+        print("❌ All registration attempts failed")
+        if last_error:
+            print(f"   Last error: {last_error[:200]}")
+        return False
 
     def save_config_file(self, config: Dict[str, Any]) -> Path:
         """Save ground truth configuration to file for manual upload"""
@@ -316,7 +434,7 @@ class GroundTruthRegistrationManager:
         print("   - Test data source connectivity")
         print()
         print("4. Upload Ground Truth Data:")
-        print("   - Format: CSV with event_id, timestamp, actual_* columns")
+        print("   - Format: CSV with event_id, timestamp, cetane_number columns")
         print("   - Upload frequency: Daily or as available")
         print("   - Match event_id to prediction event_ids")
         print()
@@ -324,28 +442,36 @@ class GroundTruthRegistrationManager:
         print("   Required columns:")
         print("   - event_id: Matches prediction event_id")
         print("   - timestamp: Laboratory test timestamp")
-        for param in self.quality_parameters:
-            print(f"   - actual_{param}: Laboratory measured value")
+        print("   - cetane_number: Laboratory measured value (primary metric)")
         print()
         print("="*70)
 
-    def run(self, dry_run: bool = False) -> bool:
-        """Execute ground truth registration process"""
+    def run(self, dry_run: bool = False, target_param: str = "cetane_number") -> bool:
+        """Execute ground truth registration process
+
+        Args:
+            dry_run: If True, show what would be done without actually registering
+            target_param: The prediction output variable to map ground truth to
+        """
         print("="*70)
         print("GROUND TRUTH REGISTRATION - DIESEL FUEL QUALITY")
         print("="*70)
         print(f"Model Monitor ID: {self.model_monitor_id}")
         print(f"Ground Truth Source: {self.ground_truth_source}")
-        print(f"Quality Parameters: {len(self.quality_parameters)} parameters")
+        print(f"Target Parameter: {target_param}")
         print(f"Mode: {'DRY RUN' if dry_run else 'LIVE REGISTRATION'}")
         print()
-        
+
         success = True
-        
+
         # Step 1: Create ground truth configuration
         print("Step 1: Creating ground truth configuration...")
-        config = self.create_ground_truth_config()
-        print(f"✅ Configuration created with {len(config['variables'])} variables")
+        # Model Monitor requires exactly 1 ground truth variable per registration
+        config = self.create_ground_truth_config(target_param=target_param)
+        print(f"✅ Configuration created for ground truth variable: {target_param}")
+        print(f"   Maps to prediction output: {target_param}")
+        print(f"   Dataset name: {config['datasetDetails']['name']}")
+        print(f"   File path: {config['datasetDetails']['datasetConfig']['path']}")
         print()
         
         # Step 2: Save configuration file
@@ -398,7 +524,7 @@ class GroundTruthRegistrationManager:
         
         print()
         print("Ground Truth Data Format Reference:")
-        print("CSV columns: event_id, timestamp, actual_cetane_number, actual_sulfur_ppm, ...")
+        print("CSV columns: event_id, timestamp, cetane_number")
         print("Upload frequency: Daily or as laboratory results become available")
         print("Match event_id values to prediction event_ids for quality monitoring")
         print()
@@ -410,14 +536,32 @@ def main():
     parser = argparse.ArgumentParser(description="Register ground truth data source for diesel fuel quality monitoring")
     parser.add_argument("--dry-run", action="store_true", help="Show registration details without actually registering")
     parser.add_argument("--model-id", type=str, help="Override model monitor ID from config")
+    parser.add_argument("--target", type=str, default="cetane_number",
+                        help="Target prediction variable name to map ground truth to (default: cetane_number)")
+    parser.add_argument("--list-targets", action="store_true",
+                        help="List available target prediction variables and exit")
     args = parser.parse_args()
-    
+
+    # List available targets if requested
+    if args.list_targets:
+        print("Available target prediction variables:")
+        targets = [
+            "cetane_number", "sulfur_ppm", "viscosity_cst", "flash_point_c",
+            "density_gcc", "cloud_point_c", "aromatic_content", "quality_score",
+            "pour_point_c"
+        ]
+        for t in targets:
+            print(f"  - {t}")
+        print()
+        print("Usage: python src/monitoring/register_ground_truth.py --target <name>")
+        return
+
     try:
         # Initialize manager
         manager = GroundTruthRegistrationManager(model_id=args.model_id)
-        
-        # Run registration
-        success = manager.run(dry_run=args.dry_run)
+
+        # Run registration with specified target
+        success = manager.run(dry_run=args.dry_run, target_param=args.target)
         
         if success:
             print("🎉 Ground truth registration process completed!")
