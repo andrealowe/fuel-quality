@@ -636,6 +636,10 @@ class DieselPredictionGenerator:
         """
         Update the ground truth tracker file.
 
+        If a file with the same path already exists in the tracker, it will be
+        updated with the new record count and timestamp. Otherwise, a new entry
+        is added.
+
         Args:
             file_path: Path of the uploaded file in data source
             record_count: Number of records in the file
@@ -649,13 +653,28 @@ class DieselPredictionGenerator:
             except json.JSONDecodeError:
                 pass
 
-        # Add new file entry
-        tracker['files'].append({
+        # Check if file already exists in tracker (update vs append)
+        existing_index = None
+        for i, f in enumerate(tracker.get('files', [])):
+            if f.get('path') == file_path:
+                existing_index = i
+                break
+
+        new_entry = {
             'path': file_path,
             'uploaded_at': datetime.now(timezone.utc).isoformat(),
             'record_count': record_count,
             'datasource': self.ground_truth_datasource
-        })
+        }
+
+        if existing_index is not None:
+            # Update existing entry
+            tracker['files'][existing_index] = new_entry
+            print(f"📝 Updated existing tracker entry for: {file_path}")
+        else:
+            # Add new file entry
+            tracker['files'].append(new_entry)
+            print(f"➕ Added new tracker entry for: {file_path}")
 
         # Update model monitor ID
         tracker['model_monitor_id'] = self.model_monitor_id
@@ -665,7 +684,7 @@ class DieselPredictionGenerator:
         with open(self.tracker_file, 'w') as f:
             json.dump(tracker, f, indent=2)
 
-        print(f"✅ Tracker updated: {self.tracker_file}")
+        print(f"✅ Tracker saved: {self.tracker_file}")
 
     def get_latest_ground_truth_file(self) -> dict:
         """
