@@ -112,11 +112,8 @@ class DominoModelExporter:
         
         response = requests.post(export_url, headers=self.headers, json=export_values)
         
-        # Debug output
-        print(f"DEBUG: Export API response status: {response.status_code}")
-        print(f"DEBUG: Export API response text: {response.text}")
-        
-        if response.status_code != 200:
+        # Accept both 200 (OK) and 202 (Accepted) as success
+        if response.status_code not in [200, 202]:
             raise Exception(f"Failed to start export (HTTP {response.status_code}): {response.text}")
         
         # Parse the response - this is a successful response
@@ -130,7 +127,6 @@ class DominoModelExporter:
             raise Exception(f"Invalid export response - missing exportId: {result}")
         
         # A status of "preparing" is expected and indicates success
-        print(f"DEBUG: Export started successfully with ID: {result.get('exportId')}")
         return result
     
     def get_export_status(self, export_id):

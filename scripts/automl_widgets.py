@@ -7,11 +7,14 @@ This module provides all the interactive UI components.
 """
 
 import ipywidgets as widgets
-from IPython.display import display, clear_output
+from IPython.display import display, clear_output, Image as IPImage
 import pandas as pd
 from pathlib import Path
 import json
 import warnings
+from PIL import Image
+import matplotlib.pyplot as plt
+import numpy as np
 
 # Suppress warnings
 warnings.filterwarnings('ignore')
@@ -46,7 +49,7 @@ class AutoMLWidgets:
         # Step 2: File input
         self.file_path_text = widgets.Text(
             value='',
-            placeholder='Enter file or folder path (leave empty for synthetic data)',
+            placeholder='Auto-populated based on data type selection',
             description='Data Path:',
             style={'description_width': 'initial'},
             layout=widgets.Layout(width='600px')
@@ -136,6 +139,22 @@ class AutoMLWidgets:
             style={'description_width': 'initial'}
         )
         
+        # Image upload for prediction
+        self.image_upload = widgets.FileUpload(
+            accept='image/*',
+            multiple=False,
+            description='Upload Image:',
+            style={'description_width': 'initial'},
+            layout=widgets.Layout(width='400px')
+        )
+        
+        self.image_path_text = widgets.Text(
+            placeholder='Or enter image file path',
+            description='Image Path:',
+            layout=widgets.Layout(width='600px'),
+            style={'description_width': 'initial'}
+        )
+        
         self.predict_button = widgets.Button(
             description='Predict',
             button_style='warning',
@@ -143,6 +162,7 @@ class AutoMLWidgets:
         )
         
         self.prediction_output = widgets.Output()
+        self.image_display_output = widgets.Output()
         
         # Bind events
         self.bind_events()
@@ -157,6 +177,7 @@ class AutoMLWidgets:
         self.train_button.on_click(self.start_training)
         self.show_results_button.on_click(self.show_results)
         self.predict_button.on_click(self.make_prediction)
+        self.image_upload.observe(self.on_image_upload, names='value')
         
         # Trigger initial display
         self.on_data_type_change({'new': self.data_type_dropdown.value})
@@ -165,6 +186,17 @@ class AutoMLWidgets:
         """Handle data type selection change"""
         data_type = change['new']
         self.engine.set_data_type(data_type)
+        
+        # Auto-populate the data source based on selection
+        suggested_paths = {
+            'tabular': '/mnt/code/test-data/process_sensors_example.csv',
+            'text': '/mnt/code/test-data/operation_logs_example.txt',
+            'images': '/mnt/code/test-data/sample_images',
+            'multimodal': '/mnt/code/test-data/multi_modal_example.csv'
+        }
+        
+        # Update the file path text with suggested path
+        self.file_path_text.value = suggested_paths.get(data_type, '')
         
         with self.info_output:
             clear_output(wait=True)
@@ -177,7 +209,8 @@ class AutoMLWidgets:
             }
             
             print(descriptions[data_type])
-            print("\nData type selected. Proceed to Step 2.")
+            print(f"\n✅ Auto-selected sample data: {suggested_paths.get(data_type, 'None')}")
+            print("Proceed to Step 2 to confirm or modify the data source.")
     
     def browse_test_data(self, button):
         """Browse test data files"""
@@ -192,7 +225,27 @@ class AutoMLWidgets:
                 if files:
                     for file in sorted(files)[:10]:
                         if file.is_file():
-                            print(f"  {file.name}")
+                            print(f"  {file}")
+                    
+                    # Show sample images if they exist
+                    sample_images_dir = test_data_dir / 'sample_images'
+                    if sample_images_dir.exists():
+                        print(f"\n📁 IMAGE TRAINING DATASETS:")
+                        print(f"  Use this for Step 2 (Data Loading):")
+                        print(f"  {sample_images_dir}")
+                        print(f"  Contains {len(list((sample_images_dir / 'good').glob('*.png')))} good + {len(list((sample_images_dir / 'poor').glob('*.png')))} poor quality images")
+                        
+                        good_images = list((sample_images_dir / 'good').glob('*.png'))
+                        poor_images = list((sample_images_dir / 'poor').glob('*.png'))
+                        
+                        if good_images or poor_images:
+                            print(f"\n🖼️ SINGLE IMAGES (for quick testing):")
+                            print(f"  Use these for Step 2 if you want to test with just one image:")
+                            if good_images:
+                                print(f"  ✅ Good: {good_images[0]}")
+                            if poor_images:
+                                print(f"  ❌ Poor: {poor_images[0]}")
+                    
                     print(f"\nTest data directory: {test_data_dir}")
                 else:
                     print("  No test data files found.")
@@ -311,6 +364,10 @@ class AutoMLWidgets:
                     self.training_intensity.value,
                     self.business_priority.value
                 )
+                
+                # Store results for later use (redundant but safe)
+                self.engine.training_results = results
+                
                 print("\nTraining completed successfully!")
                 print("\nProceed to Step 5 for results visualization.")
                 
@@ -359,6 +416,180 @@ class AutoMLWidgets:
             print("• Deploy for production use")
             print("• Monitor model performance")
     
+    def on_image_upload(self, change):
+        """Handle image upload"""
+        with self.image_display_output:
+            clear_output(wait=True)
+            
+            if self.image_upload.value:
+                # Get the uploaded image
+                uploaded_file = list(self.image_upload.value.values())[0]
+                image_data = uploaded_file['content']
+                
+                # Save temporarily and display
+                import tempfile
+                import os
+                
+                with tempfile.NamedTemporaryFile(delete=False, suffix='.jpg') as tmp_file:
+                    tmp_file.write(image_data)
+                    temp_path = tmp_file.name
+                
+                try:
+                    # Display the image
+                    self.display_image_with_prediction(temp_path)
+                finally:
+                    # Clean up temp file
+                    os.unlink(temp_path)
+    
+    def display_image_with_prediction(self, image_path):
+        """Display image and make quality prediction"""
+        try:
+            # Load and display image
+            img = Image.open(image_path)
+            
+            # Resize for display if too large
+            display_img = img.copy()
+            if display_img.size[0] > 400 or display_img.size[1] > 400:
+                display_img.thumbnail((400, 400), Image.Resampling.LANCZOS)
+            
+            # Display image
+            fig, ax = plt.subplots(1, 1, figsize=(6, 6))
+            ax.imshow(display_img)
+            ax.axis('off')
+            ax.set_title('Uploaded Image')
+            plt.tight_layout()
+            plt.show()
+            
+            # Make prediction if model is trained and supports images
+            if (hasattr(self.engine, 'training_results') and 
+                self.engine.training_results is not None and
+                hasattr(self.engine, 'selected_data_type') and 
+                self.engine.selected_data_type == 'images'):
+                
+                try:
+                    # Create a DataFrame with all required features for prediction
+                    import pandas as pd
+                    import os
+                    
+                    # Get file size like in training data
+                    file_size = os.path.getsize(image_path)
+                    filename = os.path.basename(image_path)
+                    
+                    pred_data = pd.DataFrame({
+                        'image': [image_path],
+                        'file_size': [file_size],
+                        'filename': [filename]
+                    })
+                    
+                    # Get predictor and make prediction
+                    predictor = self.engine.training_results['predictor']
+                    prediction = predictor.predict(pred_data)
+                    
+                    print(f"\n📊 Quality Prediction: {prediction.iloc[0]}")
+                    
+                    # Try to get prediction probabilities
+                    try:
+                        probs = predictor.predict_proba(pred_data)
+                        if hasattr(probs, 'iloc'):
+                            prob_dict = probs.iloc[0].to_dict()
+                            print(f"\n📈 Prediction Confidence:")
+                            for class_name, confidence in prob_dict.items():
+                                print(f"   {class_name}: {confidence:.2%}")
+                    except:
+                        pass
+                        
+                except Exception as e:
+                    print(f"\n⚠️ Could not make prediction: {str(e)}")
+                    print("Make sure you've trained an image model first.")
+            else:
+                print("\n💡 Train an image model to get quality predictions!")
+                
+        except Exception as e:
+            print(f"Error displaying image: {str(e)}")
+    
+    def _show_sample_json(self):
+        """Show sample JSON examples for prediction input"""
+        data_type = getattr(self.engine, 'selected_data_type', 'tabular')
+        
+        print("\n📝 Sample Input Formats:")
+        
+        if data_type == 'tabular':
+            # Use actual data columns if available, otherwise default examples
+            if (hasattr(self.engine, 'df_preview') and self.engine.df_preview is not None and 
+                hasattr(self.engine, 'target_column') and self.engine.target_column):
+                
+                # Get feature columns using the same logic as the engine
+                feature_cols = self.engine._get_feature_columns()
+                
+                if len(feature_cols) > 0:
+                    print("```json")
+                    print("{")
+                    sample_row = self.engine.df_preview.iloc[0]
+                    for i, col in enumerate(feature_cols[:8]):  # Show first 8 features
+                        value = sample_row[col]
+                        if isinstance(value, str):
+                            print(f'  "{col}": "{value}"{"," if i < min(7, len(feature_cols)-1) else ""}')
+                        else:
+                            print(f'  "{col}": {value}{"," if i < min(7, len(feature_cols)-1) else ""}')
+                    if len(feature_cols) > 8:
+                        print('  // ... add other features as needed')
+                    print("}")
+                    print("```")
+                    
+                    print("\n**Or CSV format (same order as JSON):**")
+                    csv_values = []
+                    for col in feature_cols[:8]:
+                        value = sample_row[col]
+                        csv_values.append(str(value))
+                    print(", ".join(csv_values))
+                    if len(feature_cols) > 8:
+                        print("// ... add other values")
+                else:
+                    self._show_default_tabular_example()
+            else:
+                self._show_default_tabular_example()
+                
+        elif data_type == 'text':
+            print("```json")
+            print("{")
+            print('  "text": "Reactor temperature stable at 368C, pressure 47.1 bar. Feed pump operating normally. Quality inspection shows excellent product clarity."')
+            print("}")
+            print("```")
+            print("\n**Or plain text:**")
+            print("Reactor temperature stable at 368C, pressure 47.1 bar. Feed pump operating normally.")
+            
+        elif data_type == 'multimodal':
+            print("```json")
+            print("{")
+            print('  "reactor_temperature_c": 367.2,')
+            print('  "reactor_pressure_bar": 45.9,')
+            print('  "operation_log": "All systems running optimally. No alerts.",')
+            print('  "image_path": "/path/to/equipment/photo.jpg",')
+            print('  "maintenance_score": 8.5')
+            print("}")
+            print("```")
+        
+        print("\n💡 Copy and paste any example above, then modify the values for your prediction!")
+    
+    def _show_default_tabular_example(self):
+        """Show default tabular example when no data is loaded"""
+        print("```json")
+        print("{")
+        print('  "reactor_temperature_c": 365.5,')
+        print('  "reactor_pressure_bar": 46.2,')
+        print('  "feed_flow_rate_m3h": 127.8,')
+        print('  "catalyst_age_days": 95,')
+        print('  "feedstock_density_gcc": 0.842,')
+        print('  "sulfur_content_ppm": 14.5,')
+        print('  "octane_rating": 87.5,')
+        print('  "yield_percentage": 92.3,')
+        print('  "energy_consumption_kwh": 1255.0,')
+        print('  "maintenance_score": 8.1')
+        print("}")
+        print("```")
+        print("\n**Or CSV format:**")
+        print("365.5, 46.2, 127.8, 95, 0.842, 14.5, 87.5, 92.3, 1255.0, 8.1")
+    
     def make_prediction(self, button):
         """Make prediction with trained model"""
         with self.prediction_output:
@@ -368,10 +599,20 @@ class AutoMLWidgets:
                 print("No trained model available. Please complete training first.")
                 return
             
+            # Check if this is image prediction via path
+            image_path = self.image_path_text.value.strip()
+            if image_path and Path(image_path).exists():
+                # Handle image path prediction
+                with self.image_display_output:
+                    clear_output(wait=True)
+                    self.display_image_with_prediction(image_path)
+                print("Image prediction shown above.")
+                return
+            
             input_text = self.prediction_text.value.strip()
             
             if not input_text:
-                print("Please enter some data for prediction.")
+                print("Please enter some data for prediction or use image upload/path.")
                 return
             
             try:
@@ -401,7 +642,7 @@ class AutoMLWidgets:
     
     def display_step2(self):
         """Display Step 2 widgets"""
-        print("Enter your data source:")
+        print("Confirm or modify your data source:")
         display(widgets.HBox([self.file_path_text, self.browse_button]))
         display(self.load_button)
         display(self.file_output)
@@ -430,6 +671,30 @@ class AutoMLWidgets:
     def display_prediction_interface(self):
         """Display prediction interface"""
         print("Test your trained model:")
+        
+        # Show different interfaces based on data type
+        if hasattr(self.engine, 'selected_data_type') and self.engine.selected_data_type == 'images':
+            print("\nFor Image Data:")
+            display(self.image_upload)
+            display(self.image_path_text)
+            
+            print("\n📋 DATA LOADING OPTIONS (Step 2):")
+            print("  🎯 Best: Directory with many images")
+            print("      /mnt/code/test-data/sample_images")
+            print("  📄 Alternative: CSV with image metadata")
+            print("      /mnt/code/test-data/equipment_photos_example.csv")
+            print("  🖼️ Quick Test: Single image file")
+            print("      /mnt/code/test-data/sample_images/good/086.png")
+            print("      /mnt/code/test-data/sample_images/poor/bent_003.png")
+            print("\n💡 For best results, use the directory path with all images!")
+            
+            display(self.image_display_output)
+        
+        print("\nFor Tabular/Text Data:")
+        
+        # Show sample JSON based on data type and current data
+        self._show_sample_json()
+        
         display(self.prediction_text)
         display(self.predict_button)
         display(self.prediction_output)
