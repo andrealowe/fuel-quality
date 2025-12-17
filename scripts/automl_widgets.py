@@ -467,19 +467,24 @@ class AutoMLWidgets:
                 self.engine.selected_data_type == 'images'):
                 
                 try:
-                    # Create a DataFrame with all required features for prediction
+                    # Extract features just like during training
                     import pandas as pd
                     import os
+                    from scripts.automl_engine_utils import _extract_image_features
                     
-                    # Get file size like in training data
-                    file_size = os.path.getsize(image_path)
-                    filename = os.path.basename(image_path)
+                    # Extract all image features for prediction
+                    features = _extract_image_features(image_path)
                     
+                    # Create prediction DataFrame with all features
                     pred_data = pd.DataFrame({
-                        'image': [image_path],
-                        'file_size': [file_size],
-                        'filename': [filename]
+                        'image_path': [image_path],
+                        'file_size': [os.path.getsize(image_path)],
+                        'filename': [os.path.basename(image_path)],
+                        **{k: [v] for k, v in features.items()}  # Add all extracted features
                     })
+                    
+                    # Remove columns that should not be used for prediction
+                    pred_data = pred_data.drop(columns=['image_path', 'filename'], errors='ignore')
                     
                     # Get predictor and make prediction
                     predictor = self.engine.training_results['predictor']
