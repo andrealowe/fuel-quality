@@ -44,12 +44,27 @@ def get_data_paths(project_name: str = 'Diesel-IQ'):
         # Git-based project
         project_type = 'git'
         # Check if we have access to external data mount
+        base_data_path = Path(datasets_dir) / project_name
         try:
-            test_path = Path(datasets_dir) / project_name
-            test_path.mkdir(parents=True, exist_ok=True)
-            base_data_path = test_path
-        except PermissionError:
-            logger.warning(f"No write access to {datasets_dir}. Using /mnt/code/data/ instead.")
+            # Test if directory exists or can be created
+            if base_data_path.exists():
+                # Directory exists, test write access
+                test_file = base_data_path / '.write_test'
+                try:
+                    test_file.touch()
+                    test_file.unlink()  # Clean up test file
+                    # Successfully tested write access
+                except PermissionError:
+                    raise PermissionError("No write access")
+            else:
+                # Try to create directory
+                base_data_path.mkdir(parents=True, exist_ok=True)
+                # Test write access after creation
+                test_file = base_data_path / '.write_test'
+                test_file.touch()
+                test_file.unlink()
+        except (PermissionError, OSError) as e:
+            logger.warning(f"No write access to {datasets_dir} ({e}). Using /mnt/code/data/ instead.")
             base_data_path = Path('/mnt/code/data') / project_name
         
         artifacts_path = Path('/mnt/artifacts')
